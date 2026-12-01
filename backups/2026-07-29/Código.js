@@ -11,6 +11,8 @@ var HOJA_BORRADOS    = 'borrados_ts';
 var HOJA_CATALOGO    = 'Catalogo';
 var HOJA_EVENTOS     = 'eventos_usuario';
 var HOJA_SOLICITUDES = 'solicitudes';
+var HOJA_MKT         = 'mkt_contenido';
+var HOJA_RESENAS     = 'resenas';
 var NOTIFY_EMAIL     = 'nugudulasersv@gmail.com';
 // Token compartido: index.html y pedido.html deben mandarlo en cada llamada.
 // Cierra el acceso publico anonimo al endpoint (antes cualquiera con la URL
@@ -27,6 +29,10 @@ var LOCATIONIQ_KEY   = 'pk.566487b350cf28d6d4744b6bb40266aa';
 // se incluye por si alguna vez comparte su propio link tambien). Agregar
 // mas vendedoras aca es un solo cambio, en esta lista nada mas.
 var CODIGOS_VENDEDORAS_WEB = ['V1', 'V2', 'V3', 'AV@#1'];
+// Numero de WhatsApp de la tienda usado como respaldo (envio y wa.me) cuando
+// una orden no trae contacto. Antes el codigo usaba 'WA' sin definirla en
+// ningun lado: fallaba en silencio dentro del try/catch cuando faltaba dato.
+var WA                = '50376837604';
 
 // WOMPI — credenciales (obtenidas de panel.wompi.sv → tu negocio → App ID / API Secret)
 var WOMPPI_APP_ID     = '302497f6-ddc3-45bc-9fad-cd65b73bd937';
@@ -131,6 +137,10 @@ function doGet(e) {
     // Solicitudes de transferencia: el CRM las lee para la seccion
     // "Pagos pendientes" (ref SOL-..., ver guardarSolicitudWeb).
     if (action === 'solicitudes') return respond(leerSolicitudes());
+    // Resenas por producto: resumen {productoId:{suma,cantidad}} para la tienda.
+    if (action === 'resenas')     return respond(resumenResenas());
+    // Marketing Contenido: lista central (fuente de verdad multi-dispositivo).
+    if (action === 'mktRead') return respond(leerMkt());
     return respond({ error: 'Accion desconocida: ' + action });
   } catch (err) {
     return respond({ ok: false, error: err.message });
@@ -168,6 +178,15 @@ function doPost(e) {
     if (action === 'obtenerCodigosLote') return respond(obtenerCodigosLote(payload));
     if (action === 'buscarClienteSeguro') return respond(buscarClienteSeguro(payload.tel, payload.codigo));
     if (action === 'buscarClienteOrdenSeguro') return respond(buscarClienteOrdenSeguro(payload.orden, payload.codigo));
+    if (action === 'mktUpsert') return respond(conLock(function(){ return upsertMkt(payload.data); }));
+    if (action === 'mktDelete') return respond(conLock(function(){ return deleteMkt(payload.id); }));
+    // Guarda una calificacion (1-5) de un dispositivo anonimo. Sin validacion
+    // de compra: cualquier persona puede calificar. La barrera es 1 voto por
+    // dispositivo y producto (deviceId aleatorio generado en localStorage).
+    if (action === 'guardarResena') return respond(conLock(function(){ return guardarResena(payload); }));
+    // CDP: limpia SOLO la hoja de visitas (eventos_usuario). No toca 'datos'
+    // (ordenes/clientes) — ver limpiarEventos().
+    if (action === 'limpiarEventos') { conLock(function(){ limpiarEventos(); }); return respond({ ok: true }); }
     return respond({ error: 'Accion desconocida' });
   } catch (err) {
     return respond({ ok: false, error: err.message });
@@ -366,6 +385,144 @@ function getHojaBorrados() {
 function leerBorrados() {
   var raw = getHojaBorrados().getRange('A1').getValue();
   try { var d = JSON.parse(raw || '[]'); return Array.isArray(d) ? d : []; } catch(e) { return []; }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// MARKETING CONTENIDO — hoja mkt_contenido (una fila = un JSON)
+// Fuente de verdad multi-dispositivo. localStorage en crm.html solo
+// es caché. El id mkt_xxx es inmutable y es el content_id futuro
+// para atribución (?c=) — NO se implementa aquí.
+// Soft-delete: mktDelete escribe borrado=ts; la fila SE CONSERVA.
+// leerMkt excluye borrados del CRM; upsertMkt no resucita ids borrados.
+// ═══════════════════════════════════════════════════════════════
+function getHojaMkt() {
+  var ss    = abrirSS(SHEET_ORDENES);
+  var sheet = ss.getSheetByName(HOJA_MKT);
+  if (!sheet) sheet = ss.insertSheet(HOJA_MKT);
+  return sheet;
+}
+
+// Lectura cruda de la hoja (incluye borrados). Dedupe por id: gana la
+// fila más nueva con borrado o la primera activa válida.
+function leerMktTodas() {
+  var sheet   = getHojaMkt();
+  var lastRow = sheet.getLastRow();
+  var byId    = {};
+  var orden   = [];
+  if (lastRow < 1) return [];
+  var values  = sheet.getRange(1, 1, lastRow, 1).getValues();
+  for (var i = 0; i < values.length; i++) {
+    var raw = values[i][0];
+    if (!raw) continue;
+    try {
+      var rec = JSON.parse(raw);
+      if (!rec || typeof rec !== 'object' || Array.isArray(rec) || !rec.id) continue;
+      var id = String(rec.id);
+      if (!byId[id]) {
+        byId[id] = rec;
+        orden.push(id);
+      } else {
+        // Si hay duplicado accidental: preferir el marcado borrado o el más nuevo
+        var prev = byId[id];
+        var prevB = prev.borrado ? 1 : 0;
+        var nextB = rec.borrado ? 1 : 0;
+        var prevTs = parseInt(prev.actualizado, 10) || 0;
+        var nextTs = parseInt(rec.actualizado, 10) || 0;
+        if (nextB > prevB || (nextB === prevB && nextTs >= prevTs)) byId[id] = rec;
+      }
+    } catch (e) { /* fila invalida - se ignora */ }
+  }
+  return orden.map(function(id) { return byId[id]; });
+}
+
+// Respuesta para el CRM: solo activos + lista de ids borrados
+// (los borrados viajan aparte para que el front filtre sin resucitar).
+function leerMkt() {
+  try {
+    var todas = leerMktTodas();
+    var items = [];
+    var borrados = [];
+    for (var i = 0; i < todas.length; i++) {
+      var r = todas[i];
+      if (r.borrado) borrados.push(String(r.id));
+      else items.push(r);
+    }
+    return { ok: true, items: items, borrados: borrados };
+  } catch (err) {
+    return { ok: false, error: err.message, items: [], borrados: [] };
+  }
+}
+
+// Reescribe la hoja completa desde el array en memoria (mismo patrón
+// que guardarOrdenes: clear + setValues). Llamar SIEMPRE bajo conLock.
+// Debe recibir TODOS los registros (activos + borrados) para no perder
+// el soft-delete.
+function guardarMktLista(items) {
+  var sheet = getHojaMkt();
+  sheet.clearContents();
+  if (!items || !items.length) return;
+  var filas = items.map(function(r) { return [JSON.stringify(r)]; });
+  sheet.getRange(1, 1, filas.length, 1).setValues(filas);
+}
+
+// Upsert por id. Si ya existe, gana el registro con mayor `actualizado`
+// (o el entrante si no hay timestamps). Conserva id mkt_xxx tal cual.
+// NUNCA resucita un id con borrado: devuelve ok:false + borrado:true.
+function upsertMkt(rec) {
+  if (!rec || typeof rec !== 'object' || !rec.id) {
+    return { ok: false, error: 'Registro sin id' };
+  }
+  var todas = leerMktTodas();
+  var idx = -1;
+  for (var i = 0; i < todas.length; i++) {
+    if (String(todas[i].id) === String(rec.id)) { idx = i; break; }
+  }
+  if (idx >= 0 && todas[idx].borrado) {
+    // Soft-deleted: no se puede reanimar vía upsert (solo restore explícito).
+    return { ok: false, error: 'Registro borrado', borrado: true, id: String(rec.id) };
+  }
+  // El cliente no debe inyectar borrado por su cuenta
+  var entrante = JSON.parse(JSON.stringify(rec));
+  delete entrante.borrado;
+  if (idx < 0) {
+    todas.unshift(entrante);
+  } else {
+    var prev = todas[idx] || {};
+    var prevTs = parseInt(prev.actualizado, 10) || 0;
+    var nextTs = parseInt(entrante.actualizado, 10) || 0;
+    if (nextTs >= prevTs) {
+      entrante.borrado = prev.borrado; // por si acaso (no debería existir aquí)
+      if (!entrante.borrado) delete entrante.borrado;
+      todas[idx] = entrante;
+    }
+    // si el entrante es más viejo, se conserva el del servidor
+  }
+  guardarMktLista(todas);
+  var activos = todas.filter(function(r) { return !r.borrado; });
+  var idsBorrados = todas.filter(function(r) { return r.borrado; }).map(function(r) { return String(r.id); });
+  return { ok: true, id: String(rec.id), items: activos, borrados: idsBorrados };
+}
+
+// Soft-delete: marca borrado=timestamp y CONServa la fila + el mkt_xxx.
+function deleteMkt(id) {
+  if (!id) return { ok: false, error: 'Sin id' };
+  var todas = leerMktTodas();
+  var idx = -1;
+  for (var i = 0; i < todas.length; i++) {
+    if (String(todas[i].id) === String(id)) { idx = i; break; }
+  }
+  if (idx < 0) {
+    var vacio = todas.filter(function(r) { return !r.borrado; }).map(function(r) { return r; });
+    return { ok: true, id: String(id), notFound: true, items: vacio, borrados: todas.filter(function(r){ return r.borrado; }).map(function(r){ return String(r.id); }) };
+  }
+  if (!todas[idx].borrado) {
+    todas[idx].borrado = Date.now();
+    todas[idx].actualizado = Date.now();
+    guardarMktLista(todas);
+  }
+  var activos = todas.filter(function(r) { return !r.borrado; });
+  var idsBorrados = todas.filter(function(r) { return r.borrado; }).map(function(r) { return String(r.id); });
+  return { ok: true, id: String(id), items: activos, borrados: idsBorrados };
 }
 function guardarBorrados(lista) { getHojaBorrados().getRange('A1').setValue(JSON.stringify(lista)); }
 function registrarBorrado(ts) {
@@ -838,6 +995,7 @@ function guardarPedidoWeb(payload) {
       nombre:        String(payload.nombre    || '').trim(),
       contacto:      String(payload.contacto  || '').trim(),
       direccion:     String(payload.direccion || '').trim(),
+      referencia:    String(payload.referencia || '').trim(),
       zona:          String(payload.zona      || 'Canal Digital').trim(),
       recargoEnvio:  recargoEnvio,
       vendedor:      (function(){
@@ -980,6 +1138,114 @@ function guardarSolicitudes(lista) {
   } catch(e) {}
 }
 
+// ── RESEÑAS POR PRODUCTO ─────────────────────────────────────────
+// Hoja nueva 'resenas' en el MISMO spreadsheet de ordenes. 1 fila = 1
+// calificacion en JSON: {reviewId, productoId, calificacion, fecha,
+// deviceId, estado}. No escribe en ninguna hoja existente. El promedio
+// NUNCA se guarda: se deriva siempre de las filas (suma/cantidad).
+
+function getHojaResenas() {
+  var ss    = abrirSS(SHEET_ORDENES);
+  var sheet = ss.getSheetByName(HOJA_RESENAS);
+  if (!sheet) { sheet = ss.insertSheet(HOJA_RESENAS); }
+  return sheet;
+}
+
+function leerResenas() {
+  var props = PropertiesService.getScriptProperties();
+  var cached = props.getProperty('RESENAS_CACHE');
+  var cacheExp = parseInt(props.getProperty('RESENAS_CACHE_EXP') || '0');
+  if (cached && Date.now() < cacheExp) {
+    try { return JSON.parse(cached); } catch(e) {}
+  }
+  var sheet   = getHojaResenas();
+  var lastRow = sheet.getLastRow();
+  var lista   = [];
+  if (lastRow >= 1) {
+    var values = sheet.getRange(1, 1, lastRow, 1).getValues();
+    for (var i = 0; i < values.length; i++) {
+      var raw = values[i][0];
+      if (!raw) continue;
+      try {
+        var r = JSON.parse(raw);
+        if (r && typeof r === 'object' && !Array.isArray(r)) lista.push(r);
+      } catch(e) { /* fila invalida - se ignora, no rompe el resto */ }
+    }
+  }
+  try { props.setProperty('RESENAS_CACHE', JSON.stringify(lista)); props.setProperty('RESENAS_CACHE_EXP', String(Date.now() + 30000)); } catch(e) {}
+  return lista;
+}
+
+function calcularResumenResenas(lista) {
+  var out = {};
+  for (var i = 0; i < lista.length; i++) {
+    var r = lista[i];
+    if (!r || !r.productoId) continue;
+    if (r.estado && r.estado !== 'activa') continue;
+    var c = parseInt(r.calificacion);
+    if (!(c >= 1 && c <= 5)) continue;
+    if (!out[r.productoId]) out[r.productoId] = { suma: 0, cantidad: 0 };
+    out[r.productoId].suma += c;
+    out[r.productoId].cantidad += 1;
+  }
+  return out;
+}
+
+function resumenResenas() {
+  var props = PropertiesService.getScriptProperties();
+  var cached = props.getProperty('RESENAS_RESUMEN_CACHE');
+  var cacheExp = parseInt(props.getProperty('RESENAS_RESUMEN_CACHE_EXP') || '0');
+  if (cached && Date.now() < cacheExp) {
+    try { return { ok: true, resumen: JSON.parse(cached) }; } catch(e) {}
+  }
+  var res = calcularResumenResenas(leerResenas());
+  try { props.setProperty('RESENAS_RESUMEN_CACHE', JSON.stringify(res)); props.setProperty('RESENAS_RESUMEN_CACHE_EXP', String(Date.now() + 30000)); } catch(e) {}
+  return { ok: true, resumen: res };
+}
+
+function guardarResena(payload) {
+  try {
+    var pid = String(payload.productoId || '').trim();
+    if (!/^[A-Za-z0-9.]{1,20}$/.test(pid)) return { ok: false, error: 'Producto no valido.' };
+    var cal = String(payload.calificacion || '').trim();
+    if (!/^[1-5]$/.test(cal)) return { ok: false, error: 'La calificacion debe ser de 1 a 5.' };
+    var deviceId = String(payload.deviceId || '').trim().slice(0, 64);
+    if (!deviceId || deviceId.length < 4) return { ok: false, error: 'No se pudo registrar el dispositivo.' };
+
+    // Barrera invisible: 1 voto por dispositivo y producto (deviceId anonimo).
+    var lista = leerResenas();
+    for (var i = 0; i < lista.length; i++) {
+      var r = lista[i];
+      if (r && r.productoId === pid && r.deviceId === deviceId) {
+        return { ok: false, error: 'Ya calificaste este producto.' };
+      }
+    }
+
+    var fila = {
+      reviewId:    'rv-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8),
+      productoId:  pid,
+      calificacion: parseInt(cal),
+      fecha:       new Date().toISOString(),
+      deviceId:    deviceId,
+      estado:      'activa'
+    };
+    getHojaResenas().appendRow([JSON.stringify(fila)]);
+
+    // Invalidar caches y devolver el resumen ya actualizado (actualizacion
+    // inmediata del promedio en la tarjeta, sin esperar el proximo GET).
+    var props = PropertiesService.getScriptProperties();
+    props.deleteProperty('RESENAS_CACHE');
+    props.deleteProperty('RESENAS_CACHE_EXP');
+    props.deleteProperty('RESENAS_RESUMEN_CACHE');
+    props.deleteProperty('RESENAS_RESUMEN_CACHE_EXP');
+    var res = calcularResumenResenas(leerResenas());
+    try { props.setProperty('RESENAS_RESUMEN_CACHE', JSON.stringify(res)); props.setProperty('RESENAS_RESUMEN_CACHE_EXP', String(Date.now() + 30000)); } catch(e) {}
+    return { ok: true, resumen: res };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
 // Registra una solicitud de transferencia desde pedido.html. Valida los
 // SKUs contra el catalogo (mismo criterio que guardarPedidoWeb), pero NO
 // crea orden, NO descuenta stock y NO genera numero ORD-. El cliente recibe
@@ -1032,6 +1298,7 @@ function guardarSolicitudWeb(payload) {
       nombre:        String(payload.nombre    || '').trim(),
       contacto:      String(payload.contacto  || '').trim(),
       direccion:     String(payload.direccion || '').trim(),
+      referencia:    String(payload.referencia || '').trim(),
       zona:          String(payload.zona      || 'Canal Digital').trim(),
       recargoEnvio:  recargoEnvio,
       vendedor:      (function(){
@@ -1200,6 +1467,7 @@ function confirmarSolicitudWeb(payload) {
     nombre:        sol.nombre,
     contacto:      sol.contacto,
     direccion:     sol.direccion,
+    referencia:    sol.referencia || '',
     zona:          sol.zona,
     recargoEnvio:  recargo,
     vendedor:      sol.vendedor || 'WEB',
@@ -1866,7 +2134,17 @@ function verificarTransaccionWompi(idTransaccion) {
   }
 }
 
-// ── OPENWA ─────────────────────────────────────────────────────
+// ── EMPODEV / WhatsApp (antes "OpenWa") ─────────────────────────
+// Gateway de WhatsApp: ver EMPODEV-API-WhatsApp.md
+//   Base:   https://empo.dev/api/v1
+//   Auth:   cabecera X-API-Key (la llave awsk_... vive solo en
+//           ScriptProperties, nunca en el HTML ni en la URL)
+//   Envio:  POST {base}/sessions/{ref}/messages/send-text | send-image
+//   Exito:  HTTP 200 (enviado) o 202 {jobId} (encolado) = ok
+//   Errores:{ok:false,error:CODE,...} aunque el HTTP sea 4xx
+// El ref de sesion se descubre con GET /sessions y se cachea en
+// ScriptProperties (EMPODEV_SESSION_REF); si responde SESSION_NOT_FOUND
+// se limpia el cache y el proximo envio redisubre solo.
 
 function getConfigOpenWa() {
   try {
@@ -1891,6 +2169,82 @@ function saveConfigOpenWa(payload) {
     if (payload.apiKey) props.setProperty('OPENWA_API_KEY', payload.apiKey);
     if (payload.numeroTienda) props.setProperty('OPENWA_NUMERO', payload.numeroTienda);
     return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+}
+
+// Descubre (y cachea) el ref de la sesion de WhatsApp en EMPODEV.
+function obtenerRefSesionEMPODEV(base, apiKey) {
+  try {
+    var props = PropertiesService.getScriptProperties();
+    var cacheado = props.getProperty('EMPODEV_SESSION_REF');
+    if (cacheado) return cacheado;
+    var resp = UrlFetchApp.fetch(base + '/sessions', {
+      headers: { 'X-API-Key': apiKey, 'Content-Type': 'application/json' },
+      muteHttpExceptions: true
+    });
+    if (resp.getResponseCode() >= 400) {
+      Logger.log('EMPODEV GET /sessions: HTTP ' + resp.getResponseCode() + ' ' + resp.getContentText());
+      return '';
+    }
+    var data = JSON.parse(resp.getContentText());
+    var lista = (data && data.data) || [];
+    if (Object.prototype.toString.call(lista) !== '[object Array]') lista = [];
+    var elegida = '';
+    for (var i = 0; i < lista.length; i++) {
+      var s = lista[i] || {};
+      var estado = String(s.status || s.state || '').toLowerCase();
+      var conectada = (estado === 'open' || estado === 'connected' || estado === 'ready' || s.connected === true);
+      if (conectada) { elegida = s.ref; break; }
+      if (!elegida && s.ref) elegida = s.ref;
+    }
+    if (elegida) props.setProperty('EMPODEV_SESSION_REF', String(elegida));
+    return elegida;
+  } catch (err) {
+    Logger.log('EMPODEV obtenerRefSesion: ' + err.message);
+    return '';
+  }
+}
+
+// Envia un mensaje (texto, o comprobante si hay imagen) a la tienda via EMPODEV.
+// Devuelve {ok:true, jobId} o {ok:false, error}. ante cualquier fallo el llamador
+// cae al respaldo wa.me, asi que un problema aqui nunca bloquea el flujo.
+function enviarWhatsAppEMPODEV(config, imagenB64, texto) {
+  try {
+    var base = String(config.apiUrl || '').replace(/\/+$/, '');
+    var ref = obtenerRefSesionEMPODEV(base, config.apiKey);
+    if (!ref) return { ok: false, error: 'Sin sesion EMPODEV (GET /sessions sin resultados)' };
+    var phone = String(config.numeroTienda || '').replace(/\D/g, '');
+    var url = base + '/sessions/' + ref + '/messages/send-text';
+    var body = { phone: phone, text: texto };
+    if (imagenB64) {
+      url = base + '/sessions/' + ref + '/messages/send-image';
+      body = {
+        phone: phone,
+        base64: imagenB64.split(',')[1] || imagenB64,
+        mimetype: 'image/png',
+        filename: 'comprobante.png',
+        caption: texto
+      };
+    }
+    var resp = UrlFetchApp.fetch(url, {
+      method: 'post',
+      headers: { 'X-API-Key': config.apiKey, 'Content-Type': 'application/json' },
+      payload: JSON.stringify(body),
+      muteHttpExceptions: true
+    });
+    var code = resp.getResponseCode();
+    var data = {};
+    try { data = JSON.parse(resp.getContentText()); } catch (e) {}
+    if (code >= 200 && code < 300 && data.ok !== false) {
+      return { ok: true, jobId: (data.jobId || (data.data && data.data.jobId) || '') };
+    }
+    // Sesion borrada o cambiada: limpiar cache para redisubrir en el proximo intento.
+    if (code === 404 || data.error === 'SESSION_NOT_FOUND') {
+      PropertiesService.getScriptProperties().deleteProperty('EMPODEV_SESSION_REF');
+    }
+    return { ok: false, error: 'HTTP ' + code + ' ' + (data.error || '') + ' ' + (data.message || resp.getContentText()) };
   } catch (err) {
     return { ok: false, error: err.message };
   }
@@ -1957,24 +2311,10 @@ function enviarComprobante(payload) {
 
     if (via === 'wa') {
       var config = getConfigOpenWa();
-      if (config.ok && config.activo && config.apiUrl && config.apiKey && imagenB64) {
-        var imgData = imagenB64.split(',')[1] || imagenB64;
-        var apiResp = UrlFetchApp.fetch(config.apiUrl + '/send-media', {
-          method: 'post',
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer ' + config.apiKey
-          },
-          payload: JSON.stringify({
-            to: config.numeroTienda,
-            body: texto,
-            media: 'data:image/png;base64,' + imgData
-          }),
-          muteHttpExceptions: true
-        });
-        var apiData = JSON.parse(apiResp.getContentText());
-        if (apiResp.getResponseCode() < 400) return { ok: true, via: 'wa', openwa: true };
-        Logger.log('OpenWa error: ' + apiResp.getContentText());
+      if (config.ok && config.activo && config.apiUrl && config.apiKey && config.numeroTienda && imagenB64) {
+        var envio = enviarWhatsAppEMPODEV(config, imagenB64, texto);
+        if (envio.ok) return { ok: true, via: 'wa', openwa: true };
+        Logger.log('EMPODEV error: ' + envio.error);
       }
       // Fallback: link manual wa.me
       var num = String(orden.contacto || WA).replace(/\D/g, '');
@@ -2036,6 +2376,24 @@ function guardarEventos(payload) {
   } catch (err) {
     return { ok: false, error: err.message };
   }
+}
+
+// Limpia SOLO la hoja de visitas/eventos del CDP. NUNCA toca 'datos'
+// (ordenes/clientes) ni ninguna otra hoja: lo usa el boton "Limpiar visitas"
+// del panel CDP, que antes abria el mismo modal que vaciaba el CRM entero.
+function limpiarEventos() {
+  var hoja = getHojaEventos();
+  var lastRow = hoja.getLastRow();
+  // Borra solo las filas de datos (desde la 2) y conserva el encabezado.
+  if (lastRow > 1) {
+    hoja.getRange(2, 1, lastRow - 1, HOJA_EVENTOS_HEADER.length).clearContents();
+  }
+  // Invalida los caches de visitas para que el CDP refresque al instante.
+  var cache = CacheService.getScriptCache();
+  cache.remove('ev_processed');
+  cache.remove('ev_visit_hoy');
+  cache.remove('ev_visit_semana');
+  cache.remove('ev_visit_mes');
 }
 
 function leerEventos(p) {

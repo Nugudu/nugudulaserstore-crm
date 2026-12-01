@@ -184,6 +184,9 @@ function doPost(e) {
     // de compra: cualquier persona puede calificar. La barrera es 1 voto por
     // dispositivo y producto (deviceId aleatorio generado en localStorage).
     if (action === 'guardarResena') return respond(conLock(function(){ return guardarResena(payload); }));
+    // CDP: limpia SOLO la hoja de visitas (eventos_usuario). No toca 'datos'
+    // (ordenes/clientes) — ver limpiarEventos().
+    if (action === 'limpiarEventos') { conLock(function(){ limpiarEventos(); }); return respond({ ok: true }); }
     return respond({ error: 'Accion desconocida' });
   } catch (err) {
     return respond({ ok: false, error: err.message });
@@ -2373,6 +2376,24 @@ function guardarEventos(payload) {
   } catch (err) {
     return { ok: false, error: err.message };
   }
+}
+
+// Limpia SOLO la hoja de visitas/eventos del CDP. NUNCA toca 'datos'
+// (ordenes/clientes) ni ninguna otra hoja: lo usa el boton "Limpiar visitas"
+// del panel CDP, que antes abria el mismo modal que vaciaba el CRM entero.
+function limpiarEventos() {
+  var hoja = getHojaEventos();
+  var lastRow = hoja.getLastRow();
+  // Borra solo las filas de datos (desde la 2) y conserva el encabezado.
+  if (lastRow > 1) {
+    hoja.getRange(2, 1, lastRow - 1, HOJA_EVENTOS_HEADER.length).clearContents();
+  }
+  // Invalida los caches de visitas para que el CDP refresque al instante.
+  var cache = CacheService.getScriptCache();
+  cache.remove('ev_processed');
+  cache.remove('ev_visit_hoy');
+  cache.remove('ev_visit_semana');
+  cache.remove('ev_visit_mes');
 }
 
 function leerEventos(p) {

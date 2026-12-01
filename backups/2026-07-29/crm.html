@@ -578,7 +578,7 @@ tbody tr:last-child td{border-bottom:none}
     <div id="panel-inventario" class="panel">
       <div class="ph-row">
         <div><h2>Inventario</h2><p>Unidades vendidas por SKU · calculado desde las órdenes registradas</p></div>
-        <div style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" onclick="exportPDF()"><i class="fa-solid fa-file-pdf"></i> PDF</button><button class="btn btn-outline btn-sm" onclick="syncYRender('inventario',this)"><i class="fa-solid fa-rotate"></i> Actualizar</button><button class="btn btn-outline btn-sm" onclick="confirmarLimpiarDatos()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar datos</button><button class="btn btn-primary btn-sm" onclick="irANuevoProducto()"><i class="fa-solid fa-plus"></i> Nuevo producto</button></div>
+        <div style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" onclick="exportPDF()"><i class="fa-solid fa-file-pdf"></i> PDF</button><button class="btn btn-outline btn-sm" onclick="syncYRender('inventario',this)"><i class="fa-solid fa-rotate"></i> Actualizar</button><button class="btn btn-outline btn-sm" onclick="confirmarLimpiarDatos()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar datos del CRM</button><button class="btn btn-primary btn-sm" onclick="irANuevoProducto()"><i class="fa-solid fa-plus"></i> Nuevo producto</button></div>
       </div>
       <div class="g3">
         <div class="mc"><div class="ml">SKUs distintos</div><div class="mv" id="inv-skus" style="color:var(--navy)">0</div></div>
@@ -598,7 +598,7 @@ tbody tr:last-child td{border-bottom:none}
     <div id="panel-analytics" class="panel">
       <div class="ph-row">
         <div><h2>Analytics</h2><p>Productos más vendidos y canales de venta</p></div>
-        <button class="btn btn-outline btn-sm" onclick="confirmarLimpiarDatos()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar datos</button>
+        <button class="btn btn-outline btn-sm" onclick="confirmarLimpiarDatos()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar datos del CRM</button>
       </div>
       <div class="card" style="margin-bottom:1.4rem">
         <div class="card-ttl"><i class="fa-solid fa-trophy" style="color:var(--gold)"></i> Productos más vendidos</div>
@@ -619,7 +619,7 @@ tbody tr:last-child td{border-bottom:none}
     <div id="panel-reportes" class="panel">
       <div class="ph-row">
         <div><h2>Reportes</h2><p>Filtra por rango de fechas y exporta.</p></div>
-        <button class="btn btn-outline btn-sm" onclick="confirmarLimpiarDatos()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar datos</button>
+        <button class="btn btn-outline btn-sm" onclick="confirmarLimpiarDatos()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar datos del CRM</button>
       </div>
       <div class="filter-bar">
         <div class="fg"><label>Desde</label><input id="r-desde" type="date"></div>
@@ -659,7 +659,7 @@ tbody tr:last-child td{border-bottom:none}
         <button class="btn btn-outline btn-sm" id="cdp-tab-360" onclick="cdpTab('360')">Customer 360</button>
         <button class="btn btn-outline btn-sm" id="cdp-tab-segmentos" onclick="cdpTab('segmentos')">Segmentos</button>
         <button class="btn btn-outline btn-sm" onclick="syncYRender('cdp',this)" style="margin-left:auto"><i class="fa-solid fa-rotate"></i> Actualizar</button>
-        <button class="btn btn-outline btn-sm" onclick="confirmarLimpiarDatos()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar datos</button>
+        <button class="btn btn-outline btn-sm" onclick="confirmarLimpiarVisitas()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar visitas</button>
       </div>
 
       <!-- Customer 360 -->
@@ -827,7 +827,7 @@ tbody tr:last-child td{border-bottom:none}
     <div id="panel-registroventa" class="panel">
       <div class="ph-row">
         <div><h2>Registro de venta</h2><p>Genera y comparte con tus clientes por WhatsApp o correo.</p></div>
-        <button class="btn btn-outline btn-sm" onclick="confirmarLimpiarDatos()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar datos</button>
+        <button class="btn btn-outline btn-sm" onclick="confirmarLimpiarDatos()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar datos del CRM</button>
       </div>
       <div style="display:flex;gap:10px;margin-bottom:1.4rem"><input id="inv-q" type="text" style="flex:1;border:1px solid var(--bmd);border-radius:var(--rs);padding:9px 13px;font-size:14px;font-family:'DM Sans',sans-serif;outline:none" placeholder="Buscar por Nº orden o nombre…" oninput="renderInvList()"><button class="btn btn-outline" onclick="document.getElementById('inv-q').value='';renderInvList()"><i class="fa-solid fa-rotate-left"></i></button></div>
       <div id="inv-list-wrap"></div>
@@ -1486,6 +1486,15 @@ function limpiarFiltroSync(){
   showToast('Filtro de sincronización eliminado. La próxima sincronización cargará todos los datos.');
 }
 
+// ¿Hay filtro de rango de sincronización activo?
+// Si lo está, el CRM local guarda SOLO una parte de los pedidos. Guardar o
+// borrar una orden envía esa parte al backend y la hoja completa de Google
+// Sheets se REEMPLAZA (guardarOrdenes = clear + write) → pérdida de datos.
+// Por eso guardar() y eliminar() se bloquean mientras el filtro esté activo.
+function hayFiltroRangoActivo(){
+  try { return !!localStorage.getItem('ngd_sync_range_days'); } catch(e){ return false; }
+}
+
 // Abre el modal de limpiar datos con opciones de alcance y filtro de sincronización.
 function confirmarLimpiarDatos(){
   document.getElementById('modal-limpiar-overlay').style.display = 'flex';
@@ -1500,6 +1509,30 @@ function toggleRangeOption(){
 
 function cerrarModalLimpiar(){
   document.getElementById('modal-limpiar-overlay').style.display = 'none';
+}
+
+// ── CDP · Limpiar SOLO las visitas al sitio ───────────────────────────────
+// El botón del CDP ya NO abre el modal que vaciaba el CRM: este modal solo
+// limpia la hoja de visitas (eventos_usuario) vía action=limpiarEventos del
+// backend. Clientes y órdenes quedan intactos por diseño.
+function confirmarLimpiarVisitas(){
+  document.getElementById('modal-visitas-overlay').style.display = 'flex';
+}
+function cerrarModalVisitas(){
+  document.getElementById('modal-visitas-overlay').style.display = 'none';
+}
+function ejecutarLimpiezaVisitas(){
+  cerrarModalVisitas();
+  if (!confirm('¿Eliminar TODAS las visitas al sitio web (CDP)?\n\nEsto vacía el registro de visitas. NO se tocan clientes ni órdenes.\n\n¿Continuar?')) return;
+  gasCall({method:'POST', body:{action:'limpiarEventos'}}, function(err,res){
+    if (!err && res && res.ok) {
+      showToast('Visitas eliminadas · clientes y órdenes intactos');
+      var act=document.querySelector('.panel.active');
+      if (act && act.id==='panel-cdp') cargarCDP();
+    } else {
+      showToast('No se pudieron eliminar las visitas — intenta de nuevo');
+    }
+  });
 }
 
 function ejecutarLimpieza(){
@@ -2446,6 +2479,9 @@ function guardar(){
   var precio=parseFloat(vf('f-precio'));
   var ok=document.getElementById('alrt-ok'), er=document.getElementById('alrt-err');
   ok.style.display='none'; er.style.display='none';
+  // Seguridad anti-pérdida: con filtro de rango activo el local tiene solo
+  // una parte de los pedidos y este guardar reemplazaría la hoja completa.
+  if(hayFiltroRangoActivo()){ showErr('Hay un filtro de sincronización activo (menú lateral, "Filtro: …"). Pulsa la X para quitarlo antes de guardar, así no se pierden pedidos.'); return; }
   if(!nombre||!contacto||!dir||!zona||!vend){ showErr('Completa todos los campos obligatorios (*).'); return; }
   if(!ref){ showErr('Escribe el punto de referencia de entrega.'); return; }
   if(!precio||isNaN(precio)){ showErr('Ingresa un precio unitario válido.'); return; }
@@ -2762,6 +2798,9 @@ function buildTable(data,cid,deletable,conEnvio){
   }).join('')+'</tbody></table>';
 }
 function eliminar(id){
+  // Seguridad anti-pérdida: igual que guardar(), con filtro de rango activo
+  // este borrado reemplazaría la hoja completa con la parte local.
+  if(hayFiltroRangoActivo()){ showToast('Quita el filtro de sincronización (X en "Filtro: …") antes de borrar pedidos.'); return; }
   if(!confirm('¿Eliminar esta orden?'))return;
   addTumba(id); // marca como eliminada ANTES de tocar el servidor — sobrevive a syncs en curso
   var ordenBorrada = _ordenes.filter(function(o){return o.id===id;})[0];
@@ -5150,6 +5189,18 @@ function cargarMarketing(force){
   <img id="modal-imagen-img" src="" alt="" style="max-width:92vw;max-height:88vh;border-radius:14px;box-shadow:0 12px 46px rgba(0,0,0,.5)">
 </div>
 <!-- Modal limpiar datos -->
+<!-- Modal CDP: limpiar SOLO las visitas al sitio (nunca clientes/órdenes) -->
+<div id="modal-visitas-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,16,40,.45);z-index:999;align-items:center;justify-content:center;padding:1rem" onclick="if(event.target===this)cerrarModalVisitas()">
+  <div style="background:var(--surface);border-radius:var(--r);padding:1.5rem;max-width:430px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.18)">
+    <h3 style="font-size:16px;font-weight:700;margin-bottom:.3rem"><i class="fa-solid fa-eye" style="color:var(--navy)"></i> Limpiar visitas al sitio</h3>
+    <p style="font-size:13px;color:var(--muted);margin-bottom:.9rem">Elimina únicamente el registro de visitas del CDP (panel de visitantes, embudo y segmentos).</p>
+    <div style="background:#e8f5ee;border:1px solid #c8e6cf;border-radius:8px;padding:9px 12px;font-size:12.5px;font-weight:600;color:#14532d;margin-bottom:1.1rem"><i class="fa-solid fa-shield-halved"></i> Clientes y órdenes NO se tocan.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end">
+      <button class="btn btn-outline btn-sm" onclick="cerrarModalVisitas()">Cancelar</button>
+      <button class="btn btn-sm" style="background:#a32d2d;color:#fff;border:1px solid #a32d2d" onclick="ejecutarLimpiezaVisitas()"><i class="fa-solid fa-trash-can"></i> Eliminar visitas</button>
+    </div>
+  </div>
+</div>
 <div id="modal-limpiar-overlay" style="display:none;position:fixed;inset:0;background:rgba(20,16,40,.45);z-index:999;align-items:center;justify-content:center;padding:1rem" onclick="if(event.target===this)cerrarModalLimpiar()">
   <div style="background:var(--surface);border-radius:var(--r);padding:1.5rem;max-width:420px;width:100%;box-shadow:0 8px 32px rgba(0,0,0,.18)">
     <h3 style="font-size:16px;font-weight:700;margin-bottom:.3rem">Limpiar datos</h3>

@@ -204,7 +204,7 @@ tbody tr:last-child td{border-bottom:none}
 #tbl-ordenes td{padding:5px 7px;font-size:12px;line-height:1.4}
 #tbl-ordenes td>div{font-size:12px;line-height:1.35}
 .bdg-pago{display:inline-block;font-size:10px;font-weight:600;padding:2px 7px;border-radius:8px;line-height:1.3;white-space:nowrap}
-.bdg-pago.verde{background:#e8f5ee;color:#14532d}.bdg-pago.naranja{background:#fef3c7;color:#92400e}.bdg-pago.ambar{background:#fef6e4;color:var(--amber)}.bdg-pago.rojo{background:#fde2e2;color:#a32d2d}
+.bdg-pago.verde{background:#e8f5ee;color:#14532d}.bdg-pago.naranja{background:#fef3c7;color:#92400e}.bdg-pago.ambar{background:#fef6e4;color:var(--amber)}.bdg-pago.rojo{background:#fde2e2;color:#a32d2d}.bdg-pago.azul{background:#eef6ff;color:#1d4f8b}
 .sd{display:inline-block;width:8px;height:8px;border-radius:50%;flex-shrink:0}
 .sd.green{background:#2e7d52}.sd.yellow{background:var(--gold)}.sd.red{background:#a32d2d}
 ::-webkit-scrollbar{width:5px;height:5px}
@@ -319,15 +319,32 @@ tbody tr:last-child td{border-bottom:none}
     <!-- OVERVIEW -->
     <div id="panel-overview" class="panel active">
       <div class="ph"><h2>Dashboard</h2><p>Resumen en tiempo real · DO (conversión) y CARE (fidelización)</p></div>
+      <!-- Calendario: un solo período gobierna TODO el panel (tarjetas + gráficas). -->
+      <div class="card" style="margin-bottom:1.4rem">
+        <div class="card-ttl"><i class="fa-solid fa-calendar-days" style="color:var(--navy)"></i> Calendario · período del Dashboard</div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end">
+          <div class="fg" style="min-width:92px;margin-bottom:0"><label>Año</label><select id="p-anio" onchange="onPerChange()"></select></div>
+          <div class="fg" style="min-width:132px;margin-bottom:0"><label>Mes</label><select id="p-mes" onchange="onPerChange()"></select></div>
+          <div class="fg" style="min-width:146px;margin-bottom:0"><label>Quincena</label><select id="p-quin" onchange="onPerChange()"><option value="">Mes completo</option><option value="q1">Días 1 – 15</option><option value="q2">Días 16 – fin</option></select></div>
+          <div class="fg" style="min-width:104px;margin-bottom:0"><label>Día</label><select id="p-dia" onchange="onPerChange()"><option value="">Todos</option></select></div>
+          <div style="flex:1;min-width:210px;text-align:right;margin-bottom:1px"><span id="p-rango" style="display:inline-block;font-size:12px;font-weight:600;color:var(--navy);background:var(--surface2);border:1px solid var(--border);border-radius:999px;padding:6px 14px">–</span></div>
+        </div>
+        <span class="hint" style="display:block;margin-top:9px">DO y CARE muestran el período elegido (por defecto el mes en curso → cada mes arranca en 0). Pendientes / En proceso / En tránsito incluyen también los que quedaron de meses anteriores y aún no se entregan.</span>
+      </div>
       <div class="g2" style="margin-bottom:1.4rem">
-        <div class="sc do clickable" onclick="go('nueva')" title="Ir a Nueva Venta"><span class="sc-arrow">›</span><div class="sc-badge"><i class="fa-solid fa-bolt"></i> DO · Conversión</div><div class="sc-num" id="cnt-do">0</div><div class="sc-lbl">Órdenes registradas</div><div class="sc-tap">Toca para ver</div></div>
-        <div class="sc care clickable" onclick="go('ordenes')" title="Ir a Órdenes"><span class="sc-arrow">›</span><div class="sc-badge"><i class="fa-solid fa-heart"></i> CARE · Fidelización</div><div class="sc-num" id="cnt-care">0</div><div class="sc-lbl">Pedidos entregados</div><div class="sc-tap">Toca para ver</div></div>
+        <div class="sc do clickable" onclick="go('nueva')" title="Ir a Nueva Venta"><span class="sc-arrow">›</span><div class="sc-badge"><i class="fa-solid fa-bolt"></i> DO · Conversión</div><div class="sc-num" id="cnt-do">0</div><div class="sc-lbl">Órdenes registradas en el período</div><div class="sc-tap">Toca para ver</div></div>
+        <div class="sc care clickable" onclick="go('ordenes')" title="Ir a Órdenes"><span class="sc-arrow">›</span><div class="sc-badge"><i class="fa-solid fa-heart"></i> CARE · Fidelización</div><div class="sc-num" id="cnt-care">0</div><div class="sc-lbl">Pedidos entregados en el período</div><div class="sc-tap">Toca para ver</div></div>
       </div>
       <div class="g4">
         <div class="mc clickable" style="cursor:pointer;transition:transform .12s" onclick="go('ordenes')" title="Ver pendientes"><div class="ml">Pendientes</div><div class="mv" id="m-pend" style="color:var(--blue)">0</div><div class="sc-tap" style="font-size:10px;color:var(--hint);margin-top:2px">Toca para ver</div></div>
         <div class="mc clickable" style="cursor:pointer;transition:transform .12s" onclick="go('tracking')" title="Ver en proceso"><div class="ml">En proceso</div><div class="mv" id="m-proc" style="color:var(--purple)">0</div><div class="sc-tap" style="font-size:10px;color:var(--hint);margin-top:2px">Toca para ver</div></div>
         <div class="mc clickable" style="cursor:pointer;transition:transform .12s" onclick="go('repartidor')" title="Ver en tránsito"><div class="ml">En tránsito</div><div class="mv" id="m-trans" style="color:var(--coral)">0</div><div class="sc-tap" style="font-size:10px;color:var(--hint);margin-top:2px">Toca para ver</div></div>
         <div class="mc clickable" style="cursor:pointer;transition:transform .12s" onclick="go('reportes')" title="Ver reportes"><div class="ml">Tasa entrega</div><div class="mv" id="m-tasa" style="color:var(--green)">0%</div><div class="sc-tap" style="font-size:10px;color:var(--hint);margin-top:2px">Toca para ver</div></div>
+      </div>
+      <!-- Acumulado histórico: NO lo mueve el calendario, sirve de comparativa. -->
+      <div class="g2">
+        <div class="mc" style="background:var(--gold-pale);border-color:#f0dca8"><div class="ml"><i class="fa-solid fa-layer-group" style="color:var(--amber)"></i> Histórico · Órdenes</div><div class="mv" id="m-hist-do" style="color:var(--amber)">0</div><div class="sc-tap" style="font-size:10px;color:var(--hint);margin-top:2px">Acumulado desde siempre · no lo mueve el calendario</div></div>
+        <div class="mc" style="background:#e8f5ee;border-color:#c8e6cf"><div class="ml"><i class="fa-solid fa-circle-check" style="color:var(--green)"></i> Histórico · Entregadas</div><div class="mv" id="m-hist-care" style="color:var(--green)">0</div><div class="sc-tap" style="font-size:10px;color:var(--hint);margin-top:2px">Acumulado desde siempre · no lo mueve el calendario</div></div>
       </div>
       <div class="g2">
         <div class="card"><div class="card-ttl"><i class="fa-solid fa-chart-donut" style="color:var(--navy)"></i> Estado de pedidos</div><div style="position:relative;height:220px"><canvas id="chartEstado"></canvas></div></div>
@@ -403,7 +420,7 @@ tbody tr:last-child td{border-bottom:none}
             </div>
             <span class="hint">Déjalo sin marcar si ya recibiste el comprobante · el patrocinio se cuenta aparte, no afecta tus ingresos reales.</span>
           </div>
-          <div class="fg"><label>Método de pago</label><select id="f-pago"><option value="Transferencia">Transferencia bancaria</option><option value="Efectivo">Pago contra entrega</option><option value="Tarjeta">Tarjeta</option></select></div>
+          <div class="fg"><label>Método de pago</label><select id="f-pago"><option value="Transferencia">Transferencia bancaria</option><option value="Efectivo">Pago contra entrega</option><option value="Tarjeta">Tarjeta</option><option value="Abono 50%">Abono 50% + saldo al entregar</option></select></div>
           <div class="fg">
             <label>Zona de envío *</label>
             <select id="f-zona" onchange="onZonaChange()">
@@ -607,7 +624,7 @@ tbody tr:last-child td{border-bottom:none}
       <div class="filter-bar">
         <div class="fg"><label>Desde</label><input id="r-desde" type="date"></div>
         <div class="fg"><label>Hasta</label><input id="r-hasta" type="date"></div>
-        <div class="fg"><label>Zona</label><select id="r-zona"><option value="">Todas</option><option>Antiguo Cuscatlán</option><option>Colonia Escalón</option><option>Merliot</option><option>Santa Tecla</option></select></div>
+        <div class="fg"><label>Zona</label><select id="r-zona"><option value="">Todas</option><optgroup label="Zonas de cobertura"><option>Antiguo Cuscatlán</option><option>Colonia Escalón</option><option>Merliot</option><option>Santa Tecla</option></optgroup><optgroup label="Otras zonas"><option>Zaragoza, La Libertad</option><option>San José Villa Nueva, La Libertad</option><option>Lourdes, Libertad Central</option><option>Mejicanos, San Salvador</option><option>Soyapango, San Salvador</option><option>Bernal, San Salvador</option><option>Constitución, San Salvador</option><option>San Marcos, San Salvador</option></optgroup><optgroup label="Departamentos"><option>Ahuachapán</option><option>Cabañas</option><option>Chalatenango</option><option>Cuscatlán</option><option>La Paz</option><option>La Unión</option><option>Morazán</option><option>San Miguel</option><option>San Vicente</option><option>Santa Ana</option><option>Sonsonate</option><option>Usulután</option></optgroup></select></div>
         <div class="fg"><label>Estado</label><select id="r-estado"><option value="">Todos</option><option value="0">Nueva orden</option><option value="1">En proceso</option><option value="2">En empaque</option><option value="3">Paquete en tránsito</option><option value="4">Entregado</option></select></div>
         <div class="fg"><label>Canal</label><select id="r-canal"><option value="">Todos</option><option>WhatsApp</option><option>Instagram</option><option>TikTok</option><option>Fuerza de ventas</option></select></div>
         <div class="fg"><label>Vendedor</label><input id="r-vend" type="text" placeholder="Código…" style="width:100px"></div>
@@ -619,9 +636,11 @@ tbody tr:last-child td{border-bottom:none}
         <div class="mc"><div class="ml">Total órdenes</div><div class="mv" id="rm-tot" style="color:var(--navy)">–</div></div>
         <div class="mc"><div class="ml">Entregadas</div><div class="mv" id="rm-ent" style="color:var(--green)">–</div></div>
         <div class="mc"><div class="ml">Tasa conversión</div><div class="mv" id="rm-conv" style="color:var(--navy2)">–</div></div>
-        <div class="mc"><div class="ml">Ingresos totales</div><div class="mv" id="rm-rev" style="color:var(--amber)">–</div></div>
+        <div class="mc"><div class="ml">Ingresos (productos)</div><div class="mv" id="rm-rev" style="color:var(--amber)">–</div></div>
       </div>
-      <div class="g2">
+      <div class="g4">
+        <div class="mc" style="background:#eef6ff;border-color:#bcd7f5"><div class="ml"><i class="fa-solid fa-motorcycle" style="color:#1d4f8b"></i> Envío cobrado</div><div class="mv" id="rm-envio" style="color:#1d4f8b">–</div><div class="sc-tap" style="font-size:10px;color:var(--hint);margin-top:2px">Recargos del rango ($3.90 / $4.50)</div></div>
+        <div class="mc" style="background:#e8f5ee;border-color:#c8e6cf"><div class="ml"><i class="fa-solid fa-sack-dollar" style="color:var(--green)"></i> Total real</div><div class="mv" id="rm-real" style="color:var(--green)">–</div><div class="sc-tap" style="font-size:10px;color:var(--hint);margin-top:2px">Productos + envío · lo que queda al cierre</div></div>
         <div class="mc" style="background:#f3f0fb;border-color:#d9d0f0"><div class="ml"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" style="vertical-align:-2px"><path d="M3 2.5a2.5 2.5 0 0 1 5 0 2.5 2.5 0 0 1 5 0v.006c0 .07 0 .27-.038.494H15a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1v7.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 14.5V7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h2.038A2.968 2.968 0 0 1 3 2.506V2.5zm1.068.5H7v-.5a1 1 0 1 0-2.932 0zM9 3h2.932A1 1 0 0 0 9 2.5V3zm-6 4v7.5a.5.5 0 0 0 .5.5H7V7H3zm6 0v8h3.5a.5.5 0 0 0 .5-.5V7H9z"/></svg> Pedidos patrocinio / consumo interno</div><div class="mv" id="rm-pat-n" style="color:#6d28d9">–</div></div>
         <div class="mc" style="background:#f3f0fb;border-color:#d9d0f0"><div class="ml"><svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" style="vertical-align:-2px"><path d="M3 2.5a2.5 2.5 0 0 1 5 0 2.5 2.5 0 0 1 5 0v.006c0 .07 0 .27-.038.494H15a1 1 0 0 1 1 1v2a1 1 0 0 1-1 1v7.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 1 14.5V7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h2.038A2.968 2.968 0 0 1 3 2.506V2.5zm1.068.5H7v-.5a1 1 0 1 0-2.932 0zM9 3h2.932A1 1 0 0 0 9 2.5V3zm-6 4v7.5a.5.5 0 0 0 .5.5H7V7H3zm6 0v8h3.5a.5.5 0 0 0 .5-.5V7H9z"/></svg> Valor patrocinado (no cuenta como ingreso)</div><div class="mv" id="rm-pat-rev" style="color:#6d28d9">–</div></div>
       </div>
@@ -1309,6 +1328,8 @@ window.addEventListener('DOMContentLoaded', function(){
   document.getElementById('r-desde').value = mes.toISOString().slice(0,10);
   loadLocal();
   genOrden();
+  initCalendario();
+  actualizarRangoLabel();
   updateOverview();
   setTimeout(renderOvCharts, 120);
   actualizarIndicadorRangoSync();
@@ -1598,6 +1619,15 @@ function badgePago(o, clickable){
     var esTarjeta = o.pago === 'Tarjeta';
     return '<span class="bdg-pago verde">' + _svgCheck + (esTarjeta ? ' Pago Tarjeta (Wompi)' : ' Pago confirmado') + '</span>';
   }
+  // Abono 50% + saldo al entregar: mientras quede saldo, este badge REEMPLAZA
+  // al de "Pendiente de pago" (para no duplicar avisos). Clic = mismo flujo
+  // actual de confirmar pago → pagoConfirmado=true y el saldo queda en 0,
+  // así la orden sale del filtro "Contra entrega por cobrar".
+  if (o.abonoPct && Number(o.saldoPendiente) > 0) {
+    var saldoAb = Number(o.saldoPendiente);
+    var attrAb = clickable ? ' onclick="confirmarPago(' + o.id + ')" style="cursor:pointer" title="Click para confirmar cobro del saldo"' : '';
+    return '<span class="bdg-pago azul"' + attrAb + '><i class="fa-solid fa-coins" style="margin-right:2px"></i> Abonado 50% · saldo $' + saldoAb.toFixed(2) + '</span>';
+  }
   if (o.datosBancariosEnviados && o.pendientePago) {
     var attr = clickable ? ' onclick="confirmarPago(' + o.id + ')" style="cursor:pointer" title="Click para confirmar pago"' : '';
     return '<span class="bdg-pago naranja"' + attr + '>' + _svgCheck + ' comprobante enviado</span>';
@@ -1705,24 +1735,33 @@ function confirmarPago(id){
   _ordenes[idx].pendienteDesde = null;
   _ordenes[idx].pagoConfirmado = true;
   _ordenes[idx].pagoFecha = new Date().toISOString();
+  var campos={pendientePago:false, pendienteDesde:null, pagoConfirmado:true, pagoFecha:_ordenes[idx].pagoFecha};
+  // Abono 50%: al cobrar el saldo, lo pone en 0 → el badge "Abonado 50%"
+  // desaparece y la orden sale del filtro "Contra entrega por cobrar".
+  if(Number(_ordenes[idx].saldoPendiente)>0){ _ordenes[idx].saldoPendiente=0; campos.saldoPendiente=0; }
   saveLocal(); updateOverview();
-  setTimeout(function(){ updateGASField(id, {pendientePago:false, pendienteDesde:null, pagoConfirmado:true, pagoFecha:_ordenes[idx].pagoFecha}); }, 0);
+  setTimeout(function(){ updateGASField(id, campos); }, 0);
   showToast('Pago confirmado');
   var active = document.querySelector('.panel.active');
   if (active && active.id === 'panel-ordenes') renderOrdenes();
   if (active && active.id === 'panel-tracking') { var det=document.getElementById('track-detail'); if(det.style.display==='block') abrirTrack(id); }
+  // Si el modal de edición está abierto para esta orden, refresca su badge.
+  var ov=document.getElementById('modal-editar-overlay');
+  if(ov && ov.style.display==='flex' && ov.innerHTML.indexOf('ed-nombre')>=0){ abrirEditarOrden(id); }
 }
 // Envía los datos bancarios al cliente por WhatsApp — aparece cuando la orden
 // está "Pendiente de pago", antes de que el cliente haya transferido.
 function enviarDatosBancarios(id){
   var o=getOrd().filter(function(x){return x.id===id;})[0]; if(!o)return;
-  var total=((o.precio||0)*(o.cantidad||1)).toFixed(2);
+  // En abono 50% se transfiere SOLO el saldo restante, no el total.
+  var esAbono=o.abonoPct&&Number(o.saldoPendiente)>0;
+  var total=(esAbono?Number(o.saldoPendiente):((o.precio||0)*(o.cantidad||1))).toFixed(2);
   var waNum=o.contacto.replace(/\D/g,'');
   var msg='Hola '+o.nombre+', aqui estan los datos para confirmar tu pedido '+o.orden+':\n\n'+
     'Banco Agricola\n'+
     'Cuenta de ahorro: 3008410011\n'+
     'Nombre: Nuria Guadalupe Duran Rodriguez\n'+
-    'Monto a transferir: $'+total+'\n\n'+
+    'Monto a transferir'+(esAbono?' (saldo restante)':'')+': $'+total+'\n\n'+
     'Cuando realices la transferencia, envianos el comprobante por este mismo chat y confirmamos tu pedido. Gracias.';
   window.open('https://wa.me/'+waNum+'?text='+encodeURIComponent(msg),'_blank');
   // Marca (y sincroniza) que los datos bancarios de esta orden ya se
@@ -2418,12 +2457,22 @@ function guardar(){
   var mapaLink = window._mapaLinkGPS || linkMapaDesdeDireccion(dir, zona);
   var pendientePago = document.getElementById('f-pendiente-pago').checked;
   var consumoInterno = document.getElementById('f-consumo-interno').checked;
+  // Abono 50% + saldo al entregar (solo Nueva Venta): el sistema divide solo,
+  // abono = 50% del total y saldo = 50%. Queda pendiente de pago para que
+  // entre al filtro "Contra entrega por cobrar" hasta que se cobre el saldo.
+  var pagoSel = vf('f-pago');
+  var esAbono = pagoSel === 'Abono 50%';
+  var totalOrden = cantidad*precio+recargo;
+  var pendFinal = pendientePago || esAbono;
   _ordenes.unshift({
     id:Date.now(), orden:orden, nombre:nombre, contacto:contacto, direccion:dir, referencia:ref,
-    zona:zona, vendedor:vend, precio:precio, cantidad:cantidad, total:cantidad*precio+recargo, recargoEnvio:recargo, canal:canal,
-    pago:vf('f-pago'), productos:skus.slice(), estado:vf('f-estado'), notas:vf('f-notas'),
+    zona:zona, vendedor:vend, precio:precio, cantidad:cantidad, total:totalOrden, recargoEnvio:recargo, canal:canal,
+    pago:pagoSel, productos:skus.slice(), estado:vf('f-estado'), notas:vf('f-notas'),
     fecha:new Date().toISOString(), fechaEntrega:fechaEntrega, mapaLink:mapaLink,
-    pendientePago: pendientePago, pendienteDesde: pendientePago ? new Date().toISOString() : null,
+    pendientePago: pendFinal, pendienteDesde: pendFinal ? new Date().toISOString() : null,
+    abonoPct: esAbono ? 50 : 0,
+    abonoMonto: esAbono ? totalOrden/2 : 0,
+    saldoPendiente: esAbono ? totalOrden/2 : 0,
     consumoInterno: consumoInterno,
     historial:[{estado:vf('f-estado'),fecha:new Date().toISOString()}]
   });
@@ -2451,31 +2500,128 @@ function limpiar(){
   quitarMapa();
 }
 
+// ── Dashboard · Calendario (período único) ────────────────────────────────
+// Un solo filtro gobierna TODO el panel: tarjetas DO/CARE + las 4 tarjetas
+// de estado + las gráficas. Año → Mes → Quincena (1-15 / 16-fin) → Día.
+// Default: mes en curso (cada mes arranca en 0). Elegir un mes anterior
+// muestra SUS cifras (historial), igual que Reportes con rango de fechas.
+var MESES_C=['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+var _per={anio:new Date().getFullYear(), mes:new Date().getMonth()+1, quin:'', dia:''};
+function pad2(n){ n=parseInt(n)||0; return (n<10?'0':'')+n; }
+function diasEnMes(a,m){ return new Date(a,m,0).getDate(); } // m = 1..12
+function isoDia(a,m,d){ return a+'-'+pad2(m)+'-'+pad2(d); }
+// Rango [desde,hasta] en 'YYYY-MM-DD' del período elegido.
+function perRango(){
+  var a=_per.anio, m=_per.mes, ultimo=diasEnMes(a,m);
+  var dd1=1, dd2=ultimo;
+  if(_per.quin==='q1') dd2=Math.min(15,ultimo);
+  else if(_per.quin==='q2') dd1=Math.min(16,ultimo);
+  if(_per.dia){ var d=Math.max(dd1,Math.min(_per.dia,dd2)); dd1=d; dd2=d; }
+  return {desde:isoDia(a,m,dd1), hasta:isoDia(a,m,dd2)};
+}
+function initCalendario(){
+  var anio=document.getElementById('p-anio'), mes=document.getElementById('p-mes');
+  if(!anio||!mes) return;
+  var hoy=new Date();
+  anio.innerHTML=[hoy.getFullYear(),hoy.getFullYear()-1].map(function(a){return '<option value="'+a+'">'+a+'</option>';}).join('');
+  mes.innerHTML=MESES_C.map(function(m,i){return '<option value="'+(i+1)+'">'+m+'</option>';}).join('');
+  anio.value=String(_per.anio); mes.value=String(_per.mes);
+  llenarDias();
+}
+// Llena el select de días respetando la quincena elegida (si cambia de mes
+// y el día ya no existe, vuelve a "Todos").
+function llenarDias(){
+  var sel=document.getElementById('p-dia'); if(!sel) return;
+  var anterior=sel.value;
+  var dd1=1, dd2=diasEnMes(_per.anio,_per.mes);
+  if(_per.quin==='q1') dd2=Math.min(15,dd2);
+  else if(_per.quin==='q2') dd1=Math.min(16,dd2);
+  var html='<option value="">Todos</option>';
+  for(var i=dd1;i<=dd2;i++) html+='<option value="'+i+'">'+i+'</option>';
+  sel.innerHTML=html;
+  if(anterior && parseInt(anterior)>=dd1 && parseInt(anterior)<=dd2) sel.value=anterior;
+  else sel.value='';
+}
+function actualizarRangoLabel(){
+  var lbl=document.getElementById('p-rango'); if(!lbl) return;
+  var r=perRango();
+  var txt=MESES_C[_per.mes-1]+' '+_per.anio;
+  if(_per.quin==='q1') txt+=' · 1–15';
+  else if(_per.quin==='q2') txt+=' · 16–fin';
+  if(_per.dia) txt+=' · día '+_per.dia;
+  lbl.textContent='Período: '+txt+'  ('+r.desde+' → '+r.hasta+')';
+}
+function onPerChange(){
+  _per.anio=parseInt(document.getElementById('p-anio').value);
+  _per.mes=parseInt(document.getElementById('p-mes').value);
+  _per.quin=document.getElementById('p-quin').value;
+  llenarDias(); // la quincena define qué días están disponibles
+  var dSel=document.getElementById('p-dia').value;
+  _per.dia=dSel?parseInt(dSel):'';
+  actualizarRangoLabel();
+  updateOverview();
+  renderOvCharts();
+}
+
 // OVERVIEW
+// Cifras del período del calendario (_per):
+//  · DO   = órdenes REGISTRADAS en el período (fecha de creación).
+//  · CARE = órdenes ENTREGADAS en el período (fecha del historial).
+//  · Pendientes / En proceso / En tránsito = ARRASTRE: todo lo que a cierre
+//    del período seguía sin entregar (estado 0-3 con fecha ≤ fin del período),
+//    así los pendientes de meses anteriores siguen visibles y se distingue
+//    lo que aún está en proceso de lo que entró este mes.
+//  · Tasa = entregadas del período ÷ (entregadas del período + pendientes
+//    con arrastre): nunca supera 100% aunque se entregue arrastre viejo.
 function updateOverview(){
-  var o=getOrd(); var ent=o.filter(function(x){return parseInt(x.estado)===4;}).length;
-  document.getElementById('cnt-do').textContent=o.length;
+  var r=perRango();
+  var o=getOrd();
+  var doPer=o.filter(function(x){ return dentroRango(x.fecha,r.desde,r.hasta); });
+  var ent=entregadasEnRango(o,r.desde,r.hasta);
+  var arr=o.filter(function(x){ return parseInt(x.estado)!==4 && dentroRango(x.fecha,'',r.hasta); });
+  document.getElementById('cnt-do').textContent=doPer.length;
   document.getElementById('cnt-care').textContent=ent;
-  document.getElementById('m-pend').textContent=o.filter(function(x){return parseInt(x.estado)===0;}).length;
-  document.getElementById('m-proc').textContent=o.filter(function(x){return parseInt(x.estado)===1||parseInt(x.estado)===2;}).length;
-  document.getElementById('m-trans').textContent=o.filter(function(x){return parseInt(x.estado)===3;}).length;
-  document.getElementById('m-tasa').textContent=(o.length?Math.round(ent/o.length*100):0)+'%';
+  document.getElementById('m-pend').textContent=arr.filter(function(x){return parseInt(x.estado)===0;}).length;
+  document.getElementById('m-proc').textContent=arr.filter(function(x){return parseInt(x.estado)===1||parseInt(x.estado)===2;}).length;
+  document.getElementById('m-trans').textContent=arr.filter(function(x){return parseInt(x.estado)===3;}).length;
+  var base=ent+arr.length;
+  document.getElementById('m-tasa').textContent=(base?Math.round(ent/base*100):0)+'%';
+  // Acumulado histórico: sin filtro de calendario, para comparar con el mes.
+  var hd=document.getElementById('m-hist-do'), hc=document.getElementById('m-hist-care');
+  if(hd) hd.textContent=o.length;
+  if(hc) hc.textContent=entregadasEnRango(o,'','').length;
 }
 function renderOvCharts(){
+  var r=perRango();
   var o=getOrd();
+  // Órdenes registradas en el período elegido (gobierna zonas y evolución).
+  var oPer=o.filter(function(x){ return dentroRango(x.fecha,r.desde,r.hasta); });
+  var ent=entregadasEnRango(o,r.desde,r.hasta);
+  // Arrastre: sin entregar a cierre del período (incluye meses anteriores).
+  var arr=o.filter(function(x){ return parseInt(x.estado)!==4 && dentroRango(x.fecha,'',r.hasta); });
   dc('chartEstado');
-  CH.chartEstado=new Chart(document.getElementById('chartEstado'),{type:'doughnut',data:{labels:ESTADOS,datasets:[{data:ESTADOS.map(function(_,i){return o.filter(function(x){return parseInt(x.estado)===i;}).length;}),backgroundColor:ECOLORS,borderWidth:2,borderColor:'#fff',hoverOffset:6}]},options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'bottom',labels:{font:{size:11},boxWidth:10,padding:10}}}}});
+  // Estado: pendientes con arrastre (0-3) + entregadas DEL período →
+  // permite distinguir lo que aún está en proceso de lo que entró este mes.
+  var porEstado=ESTADOS.map(function(_,i){
+    if(i===4) return ent;
+    return arr.filter(function(x){return parseInt(x.estado)===i;}).length;
+  });
+  CH.chartEstado=new Chart(document.getElementById('chartEstado'),{type:'doughnut',data:{labels:ESTADOS,datasets:[{data:porEstado,backgroundColor:ECOLORS,borderWidth:2,borderColor:'#fff',hoverOffset:6}]},options:{responsive:true,maintainAspectRatio:false,cutout:'62%',plugins:{legend:{position:'bottom',labels:{font:{size:11},boxWidth:10,padding:10}}}}});
   dc('chartZona');
   // 6 cubetas: 4 zonas de cobertura + "Otra zona" + "Departamento".
   var zCnt={}; ZONAS_GRAF.forEach(function(z){ zCnt[z]=0; });
-  o.forEach(function(x){ var g=zonaGrafica(x); zCnt[g]=(zCnt[g]||0)+1; });
+  oPer.forEach(function(x){ var g=zonaGrafica(x); zCnt[g]=(zCnt[g]||0)+1; });
   CH.chartZona=new Chart(document.getElementById('chartZona'),{type:'bar',data:{labels:ZONAS_GRAF.map(function(z){return z.length>13?z.slice(0,13)+'…':z;}),datasets:[{label:'Ventas',data:ZONAS_GRAF.map(function(z){return zCnt[z];}),backgroundColor:ZCOLORS_GRAF,borderWidth:0,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:1,font:{size:11}},grid:{color:'rgba(0,0,0,0.04)'}},x:{ticks:{font:{size:11}},grid:{display:false}}}}});
   dc('chartTiempo');
-  var bd={};
-  o.forEach(function(x){ var d=x.fecha?x.fecha.slice(0,10):'?'; bd[d]=(bd[d]||0)+1; });
-  var tl=Object.keys(bd).sort();
-  CH.chartTiempo=new Chart(document.getElementById('chartTiempo'),{type:'line',data:{labels:tl,datasets:[{label:'Ventas',data:tl.map(function(l){return bd[l];}),borderColor:'#2D2460',backgroundColor:'rgba(45,36,96,0.07)',fill:true,tension:0.45,pointRadius:4,pointBackgroundColor:'#2D2460',pointBorderColor:'#fff',pointBorderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:1,font:{size:11}},grid:{color:'rgba(0,0,0,0.04)'}},x:{ticks:{font:{size:10}},grid:{display:false}}}}});
-  renderOvDetalle();
+  // Evolución: UNA BARRA POR DÍA del rango elegido (mes completo, quincena
+  // o un solo día) con ceros incluidos, para ver la curva real del período.
+  var labels=[];
+  var dd1=parseInt(r.desde.slice(8,10),10), dd2=parseInt(r.hasta.slice(8,10),10), pref=r.desde.slice(0,7);
+  for(var i=dd1;i<=dd2;i++) labels.push(pref+'-'+pad2(i));
+  var bd={}; labels.forEach(function(l){ bd[l]=0; });
+  oPer.forEach(function(x){ var d=diaISO(x.fecha); if(Object.prototype.hasOwnProperty.call(bd,d)) bd[d]++; });
+  CH.chartTiempo=new Chart(document.getElementById('chartTiempo'),{type:'line',data:{labels:labels,datasets:[{label:'Ventas',data:labels.map(function(l){return bd[l];}),borderColor:'#2D2460',backgroundColor:'rgba(45,36,96,0.07)',fill:true,tension:0.45,pointRadius:4,pointBackgroundColor:'#2D2460',pointBorderColor:'#fff',pointBorderWidth:2}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:1,font:{size:11}},grid:{color:'rgba(0,0,0,0.04)'}},x:{ticks:{autoSkip:true,maxTicksLimit:16,font:{size:10}},grid:{display:false}}}}});
+  renderOvDetalle(oPer);
 }
 
 // Dashboard · Detalle por zona y departamento (barras horizontales).
@@ -2483,8 +2629,8 @@ function renderOvCharts(){
 // las categorías con ventas, de mayor a menor, y SIN montos: únicamente el
 // nombre y el número de pedidos.
 function esTituloDetalle(l){ return typeof l==='string' && l.charAt(0)==='§'; }
-function renderOvDetalle(){
-  var o=getOrd();
+function renderOvDetalle(lista){
+  var o=lista||getOrd();
   var grupos=[
     {t:'ZONAS DE COBERTURA', items:{}},
     {t:'OTRAS ZONAS', items:{}},
@@ -2551,6 +2697,8 @@ var _ultimaFirmaOrdenes=null;
 function esCEporCobrar(o){
   if(!o||o.pagoConfirmado)return false;
   if(o.pendientePago!==true)return false;
+  // Abono 50%: mientras quede saldo por cobrar, vive en este mismo filtro.
+  if(o.abonoPct && Number(o.saldoPendiente)>0) return true;
   return (o.contraEntrega===true||o.pago==='Efectivo'||o.pago==='Contra entrega');
 }
 function renderOrdenes(){
@@ -2570,7 +2718,8 @@ function renderOrdenes(){
   var cobroEl=document.getElementById('cobro-total');
   if(cobroEl){
     if(cobro==='ce'){
-      var totCobrar=d.reduce(function(s,o){return s+(Number(o.total)||0);},0);
+      // En abono 50% lo que se debe es el SALDO, no el total de la orden.
+      var totCobrar=d.reduce(function(s,o){ return s + ((o.abonoPct && Number(o.saldoPendiente)>0) ? Number(o.saldoPendiente) : (Number(o.total)||0)); },0);
       cobroEl.style.display='inline-block';
       cobroEl.textContent='Por cobrar: $'+totCobrar.toFixed(2)+' · '+d.length+' orden(es)';
     }else{
@@ -2596,18 +2745,20 @@ function horaLocal(iso){
     return d.toLocaleTimeString('es-SV',{timeZone:'America/El_Salvador',hour:'numeric',minute:'2-digit',hour12:true});
   }catch(e){return iso.slice(11,16);}
 }
-function buildTable(data,cid,deletable){
+function buildTable(data,cid,deletable,conEnvio){
   var c=document.getElementById(cid);
   if(!data.length){ c.innerHTML='<div class="empty"><i class="fa-regular fa-folder-open"></i><p>Sin resultados.</p></div>'; return; }
-  c.innerHTML='<table><thead><tr><th>Nº Orden</th><th>Fecha</th><th>Entrega est.</th><th>Cliente</th><th>Contacto</th><th>Zona</th><th>Canal</th><th>Pago</th><th>Cant.</th><th>P.Unit</th><th>Total</th><th>SKU</th><th>Estado</th>'+(deletable?'<th style="text-align:center">Track</th><th></th>':'')+'</tr></thead><tbody>'+data.map(function(o){
+  c.innerHTML='<table><thead><tr><th>Nº Orden</th><th>Fecha</th><th>Entrega est.</th><th>Cliente</th><th>Contacto</th><th>Zona</th><th>Canal</th><th>Pago</th><th>Cant.</th><th>P.Unit</th><th>Total</th>'+(conEnvio?'<th>Envío</th>':'')+'<th>SKU</th><th>Estado</th>'+(deletable?'<th style="text-align:center">Track</th><th></th>':'')+'</tr></thead><tbody>'+data.map(function(o){
     var tot=(o.total!=null?Number(o.total):((o.precio||0)*(o.cantidad||1))).toFixed(2);
+    var envioVal=Number(o.recargoEnvio)||0;
+    var envioTd=conEnvio?'<td style="text-align:right;font-size:11px;color:'+(envioVal>0?'#1d4f8b':'var(--hint)')+'">'+(envioVal>0?'$'+envioVal.toFixed(2):'–')+'</td>':'';
     var fe=o.fechaEntrega?'<span style="font-weight:500;color:var(--teal)">'+formatoFechaCorta(o.fechaEntrega)+'</span>':'<span style="color:var(--hint)">–</span>';
     var pendBadge = badgePago(o, true);
     var ciBadge = badgeConsumoInterno(o);
     var prodSwitch = renderProdSwitch(o);
     var pagoMetodo = o.pago === 'Efectivo' ? 'Contra entrega' : (o.pago || 'Transferencia');
     var pagoBadge = o.pagoConfirmado ? '<span class="bdg-pago verde" style="font-size:9px">'+pagoMetodo+'</span>' : '<span style="font-size:11px;font-weight:500">'+pagoMetodo+'</span>';
-    return '<tr><td class="mono">'+esc(o.orden)+'</td><td style="font-size:12px;color:var(--muted)">'+(o.fecha?o.fecha.slice(0,10):'')+(o.fecha&&o.fecha.length>10?'<div style="font-size:10px;color:var(--hint)">'+horaLocal(o.fecha)+'</div>':'')+'</td><td style="font-size:12px">'+fe+'</td><td><div style="font-weight:500">'+esc(o.nombre)+'</div><div style="font-size:11px;color:var(--muted)">'+esc(o.direccion||'')+'</div></td><td style="font-size:12px">'+esc(o.contacto)+'</td><td><span class="zona-pill">'+esc(o.zona)+'</span></td><td style="font-size:12px">'+esc(o.canal||'–')+'</td><td style="text-align:center;font-size:11px">'+pagoBadge+'</td><td style="text-align:center;font-weight:600">'+(o.cantidad||1)+'</td><td style="text-align:right">$'+(o.precio||0).toFixed(2)+'</td><td style="text-align:right;font-weight:600;color:var(--navy)">$'+tot+'</td><td style="font-size:11px">'+renderSkuColor(o.productos||[], deletable)+'</td><td><span class="status '+SCLS[parseInt(o.estado)||0]+'">'+ESTADOS[parseInt(o.estado)||0]+'</span>'+pendBadge+ciBadge+prodSwitch+'</td>'+(deletable?'<td style="text-align:center"><button class="btn btn-outline btn-xs" onclick="irATracking('+o.id+')" title="Tracking"><i class="fa-solid fa-truck-fast" style="color:var(--navy)"></i></button> <button class="btn btn-outline btn-xs" onclick="abrirEditarOrden('+o.id+')" title="Editar orden"><i class="fa-solid fa-pen" style="color:var(--navy)"></i></button></td><td><button class="del-btn" onclick="eliminar('+o.id+')"><i class="fa-solid fa-trash-can"></i></button></td>':'')+'</tr>';
+    return '<tr><td class="mono">'+esc(o.orden)+'</td><td style="font-size:12px;color:var(--muted)">'+(o.fecha?o.fecha.slice(0,10):'')+(o.fecha&&o.fecha.length>10?'<div style="font-size:10px;color:var(--hint)">'+horaLocal(o.fecha)+'</div>':'')+'</td><td style="font-size:12px">'+fe+'</td><td><div style="font-weight:500">'+esc(o.nombre)+'</div><div style="font-size:11px;color:var(--muted)">'+esc(o.direccion||'')+'</div></td><td style="font-size:12px">'+esc(o.contacto)+'</td><td><span class="zona-pill">'+esc(o.zona)+'</span></td><td style="font-size:12px">'+esc(o.canal||'–')+'</td><td style="text-align:center;font-size:11px">'+pagoBadge+'</td><td style="text-align:center;font-weight:600">'+(o.cantidad||1)+'</td><td style="text-align:right">$'+(o.precio||0).toFixed(2)+'</td><td style="text-align:right;font-weight:600;color:var(--navy)">$'+tot+'</td>'+envioTd+'<td style="font-size:11px">'+renderSkuColor(o.productos||[], deletable)+'</td><td><span class="status '+SCLS[parseInt(o.estado)||0]+'">'+ESTADOS[parseInt(o.estado)||0]+'</span>'+pendBadge+ciBadge+prodSwitch+'</td>'+(deletable?'<td style="text-align:center"><button class="btn btn-outline btn-xs" onclick="irATracking('+o.id+')" title="Tracking"><i class="fa-solid fa-truck-fast" style="color:var(--navy)"></i></button> <button class="btn btn-outline btn-xs" onclick="abrirEditarOrden('+o.id+')" title="Editar orden"><i class="fa-solid fa-pen" style="color:var(--navy)"></i></button></td><td><button class="del-btn" onclick="eliminar('+o.id+')"><i class="fa-solid fa-trash-can"></i></button></td>':'')+'</tr>';
   }).join('')+'</tbody></table>';
 }
 function eliminar(id){
@@ -2654,6 +2805,7 @@ function abrirEditarOrden(id){
   var html='<div style="background:#fff;border-radius:var(--r);max-width:460px;width:92%;padding:1.4rem;box-shadow:0 12px 40px rgba(0,0,0,.25);max-height:88vh;overflow:auto">'+
     '<h3 style="font-size:16px;margin-bottom:4px">Editar orden '+esc(o.orden)+'</h3>'+
     '<p style="font-size:12px;color:var(--muted);margin-bottom:14px">Los cambios se guardan también en Google Sheets.</p>'+
+    (function(){ var b=badgePago(o,true); return b?'<div style="margin-bottom:12px">'+b+'</div>':''; })()+
     '<div class="fg" style="margin-bottom:10px"><label>Nombre</label><input id="ed-nombre" type="text" value="'+esc(o.nombre||'')+'"></div>'+
     '<div class="fg" style="margin-bottom:10px"><label>Contacto</label><input id="ed-contacto" type="text" value="'+esc(o.contacto||'')+'"></div>'+
     '<div class="fg" style="margin-bottom:10px"><label>Dirección</label><input id="ed-direccion" type="text" value="'+esc(o.direccion||'')+'" oninput="onDireccionInputEdit()"></div>'+
@@ -3399,7 +3551,7 @@ function filtrarReporte(){
   // rango (fecha del historial). Así las cifras reflejan lo que entra y lo
   // que se entrega, no solo la fecha de creación.
   if(desde||hasta)d=d.filter(function(o){return dentroRango(o.fecha,desde,hasta)||dentroRango(fechaEntregaOrden(o),desde,hasta);});
-  if(zona)d=d.filter(function(o){return o.zona===zona;});
+  if(zona)d=d.filter(function(o){return String(o.zona||'').trim().toLowerCase()===zona.toLowerCase();});
   if(est!=='')d=d.filter(function(o){return parseInt(o.estado)===parseInt(est);});
   if(canal)d=d.filter(function(o){return o.canal===canal;});
   if(vend)d=d.filter(function(o){return (o.vendedor||'').toLowerCase().indexOf(vend)>=0;});
@@ -3408,10 +3560,15 @@ function filtrarReporte(){
   var dPatrocinio = d.filter(function(o){ return o.consumoInterno; });
   var rev=dPagado.reduce(function(s,o){return s+(o.precio||0)*(o.cantidad||1);},0);
   var revPat=dPatrocinio.reduce(function(s,o){return s+(o.precio||0)*(o.cantidad||1);},0);
+  // Monto de envío cobrado en el rango (recargos $3.90 otras zonas / $4.50
+  // departamentos) + total real = productos + envío, lo que queda al cierre.
+  var envio=dPagado.reduce(function(s,o){return s+(Number(o.recargoEnvio)||0);},0);
   document.getElementById('rm-tot').textContent=d.length;
   document.getElementById('rm-ent').textContent=ent;
   document.getElementById('rm-conv').textContent=(d.length?Math.round(ent/d.length*100):0)+'%';
   document.getElementById('rm-rev').textContent='$'+rev.toFixed(2);
+  document.getElementById('rm-envio').textContent='$'+envio.toFixed(2);
+  document.getElementById('rm-real').textContent='$'+(rev+envio).toFixed(2);
   document.getElementById('rm-pat-n').textContent=dPatrocinio.length;
   document.getElementById('rm-pat-rev').textContent='$'+revPat.toFixed(2);
   dc('chartReporte');
@@ -3420,7 +3577,7 @@ function filtrarReporte(){
   var bd={};d.forEach(function(o){var dd=dentroRango(o.fecha,desde,hasta)?diaISO(o.fecha):(diaISO(fechaEntregaOrden(o))||diaISO(o.fecha)||'?');bd[dd]=(bd[dd]||0)+1;});
   var lb=Object.keys(bd).sort();
   CH.chartReporte=new Chart(document.getElementById('chartReporte'),{type:'bar',data:{labels:lb,datasets:[{label:'Órdenes',data:lb.map(function(l){return bd[l];}),backgroundColor:'#2D2460',borderWidth:0,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:1,font:{size:11}},grid:{color:'rgba(0,0,0,0.04)'}},x:{ticks:{autoSkip:false,maxRotation:45,font:{size:10}},grid:{display:false}}}}});
-  buildTable(d,'tbl-reporte',false);
+  buildTable(d,'tbl-reporte',false,true);
   _reporteData=d;
 }
 function resetReporte(){
@@ -3613,7 +3770,8 @@ function generarPdfReporte(o, data, fotos){
   var rD=document.getElementById('r-desde'), rH=document.getElementById('r-hasta');
   var ent=entregadasEnRango(data,_reporteData&&rD?rD.value:'',_reporteData&&rH?rH.value:'');
   var rev=data.reduce(function(s,x){return s+(x.precio||0)*(x.cantidad||1);},0);
-  doc.setTextColor(50);doc.setFontSize(9);doc.text('Órdenes: '+data.length+'   Entregadas: '+ent+'   Tasa: '+(data.length?Math.round(ent/data.length*100):0)+'%   Ingresos: $'+rev.toFixed(2),gm,22);
+  var envio=data.reduce(function(s,x){return s+(Number(x.recargoEnvio)||0);},0);
+  doc.setTextColor(50);doc.setFontSize(9);doc.text('Órdenes: '+data.length+'   Entregadas: '+ent+'   Tasa: '+(data.length?Math.round(ent/data.length*100):0)+'%   Productos: $'+rev.toFixed(2)+'   Envío: $'+envio.toFixed(2)+'   Total real: $'+(rev+envio).toFixed(2),gm,22);
   var y=30;
   // 'Nº Orden' se ensanchó de 26 a 32mm — con 26 el texto se recortaba a 13
   // caracteres y el número de orden (siempre 15, ej. ORD-260714-9282) salía
@@ -3639,7 +3797,7 @@ function generarPdfReporte(o, data, fotos){
       try{ doc.addImage(foto.url,'PNG',x+(boxW-dw)/2,y+(6-dh)/2,dw,dh); }catch(e){}
     }
     x+=cw[0];
-    var tot=(row.precio||0)*(row.cantidad||1);
+    var tot=(row.precio||0)*(row.cantidad||1)+(Number(row.recargoEnvio)||0);
     var cells=[row.orden,(row.fecha||'').slice(0,10),(row.nombre||'').slice(0,16),(row.contacto||'').slice(0,14),(row.zona||'').slice(0,13),row.canal||'–',String(row.cantidad||1),'$'+(row.precio||0).toFixed(2),'$'+tot.toFixed(2),((row.productos||[]).join(','))||'–',ESTADOS[parseInt(row.estado)||0]];
     cells.forEach(function(v,i){var ci=i+1;doc.text(String(v).slice(0,Math.floor(cw[ci]/2)),x,y+4.2);x+=cw[ci];});
     y+=6;

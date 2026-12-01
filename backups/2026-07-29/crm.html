@@ -2589,7 +2589,7 @@ function updateOverview(){
   // Acumulado histórico: sin filtro de calendario, para comparar con el mes.
   var hd=document.getElementById('m-hist-do'), hc=document.getElementById('m-hist-care');
   if(hd) hd.textContent=o.length;
-  if(hc) hc.textContent=entregadasEnRango(o,'','').length;
+  if(hc) hc.textContent=entregadasEnRango(o,'','');
 }
 function renderOvCharts(){
   var r=perRango();

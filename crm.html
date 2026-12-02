@@ -460,7 +460,7 @@ tbody tr:last-child td{border-bottom:none}
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:1.1rem">
         <div class="fg" style="min-width:160px"><label>Buscar</label><input id="o-buscar" type="text" placeholder="Orden, nombre, contacto, SKU…" oninput="renderOrdenes()"></div>
         <div class="fg"><label>Estado</label><select id="o-estado" onchange="renderOrdenes()"><option value="">Todos</option><option value="0">Nueva orden</option><option value="1">En proceso</option><option value="2">En empaque</option><option value="3">Paquete en tránsito</option><option value="4">Entregado</option></select></div>
-        <div class="fg"><label>Zona</label><select id="o-zona" onchange="renderOrdenes()"><option value="">Todas</option><option>Antiguo Cuscatlán</option><option>Colonia Escalón</option><option>Merliot</option><option>Santa Tecla</option></select></div>
+        <div class="fg"><label>Zona</label><select id="o-zona" onchange="renderOrdenes()"><option value="">Todas</option><optgroup label="Zonas de cobertura"><option>Antiguo Cuscatlán</option><option>Colonia Escalón</option><option>Merliot</option><option>Santa Tecla</option></optgroup><optgroup label="Otras zonas"><option>Zaragoza, La Libertad</option><option>San José Villa Nueva, La Libertad</option><option>Lourdes, Libertad Central</option><option>Mejicanos, San Salvador</option><option>Soyapango, San Salvador</option><option>Bernal, San Salvador</option><option>Constitución, San Salvador</option><option>San Marcos, San Salvador</option></optgroup><optgroup label="Departamentos"><option>Ahuachapán</option><option>Cabañas</option><option>Chalatenango</option><option>Cuscatlán</option><option>La Paz</option><option>La Unión</option><option>Morazán</option><option>San Miguel</option><option>San Vicente</option><option>Santa Ana</option><option>Sonsonate</option><option>Usulután</option></optgroup></select></div>
         <div class="fg"><label>Cobro</label><select id="o-cobro" onchange="renderOrdenes()"><option value="">Todos</option><option value="ce">Contra entrega por cobrar</option></select></div>
         <span id="cobro-total" style="display:none;align-self:center;font-size:13px;font-weight:600;color:var(--coral);background:#fff5f2;border:1px solid #ffd9cc;border-radius:999px;padding:6px 12px"></span>
         <button class="btn btn-outline btn-sm" onclick="resetOrd()"><i class="fa-solid fa-rotate-left"></i></button>
@@ -2747,7 +2747,10 @@ function renderOrdenes(){
   if(est===''){ d=d.filter(function(o){ return parseInt(o.estado)!==4; }); }
   if(q) d=d.filter(function(o){return (o.orden+o.nombre+o.contacto+(o.productos||[]).join(',')).toLowerCase().indexOf(q)>=0;});
   if(est!=='') d=d.filter(function(o){return parseInt(o.estado)===parseInt(est);});
-  if(zona) d=d.filter(function(o){return o.zona===zona;});
+  // Zona: misma lógica que Reportes (trim + minúsculas) para que las nuevas
+  // opciones (otras zonas / departamentos) casen aunque el dato traiga
+  // espacios o mayúsculas distintas.
+  if(zona) d=d.filter(function(o){return String(o.zona||'').trim().toLowerCase()===zona.toLowerCase();});
   if(cobro==='ce') d=d.filter(esCEporCobrar);
   // Resumen en vivo del monto por cobrar (se actualiza antes del chequeo de
   // firma para que nunca quede desfasado del filtro visible).
@@ -3858,7 +3861,8 @@ function ordenesFiltradasActuales(){
   if(est===''){ d=d.filter(function(o){ return parseInt(o.estado)!==4; }); }
   if(q) d=d.filter(function(o){return (o.orden+o.nombre+o.contacto+(o.productos||[]).join(',')).toLowerCase().indexOf(q)>=0;});
   if(est!=='') d=d.filter(function(o){return parseInt(o.estado)===parseInt(est);});
-  if(zona) d=d.filter(function(o){return o.zona===zona;});
+  // Mismo criterio de zona que renderOrdenes y Reportes (trim + minúsculas).
+  if(zona) d=d.filter(function(o){return String(o.zona||'').trim().toLowerCase()===zona.toLowerCase();});
   if(cobro==='ce') d=d.filter(esCEporCobrar);
   return d;
 }

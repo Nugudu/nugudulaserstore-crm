@@ -667,10 +667,14 @@ tbody tr:last-child td{border-bottom:none}
         <div class="ph-row" style="margin-bottom:1rem">
           <div><h2>Customer 360</h2><p>Busca un cliente por nombre o WhatsApp para ver su timeline completo</p></div>
         </div>
-        <div style="display:flex;gap:10px;align-items:center;margin-bottom:1.1rem">
-          <input id="cdp-buscar" type="text" placeholder="Nombre o WhatsApp…" style="flex:1;border:1.5px solid var(--bmd);border-radius:999px;padding:10px 18px;font-size:14px;font-family:'DM Sans',sans-serif;outline:none;box-shadow:0 2px 10px rgba(45,36,96,.06)" onkeydown="if(event.key==='Enter')cdpBuscar()">
+        <div style="display:flex;gap:10px;align-items:center;margin-bottom:.45rem">
+          <div style="position:relative;flex:1">
+            <input id="cdp-buscar" type="text" placeholder="Nombre o teléfono (ej. María, 7012…)…" style="width:100%;box-sizing:border-box;border:1.5px solid var(--bmd);border-radius:999px;padding:10px 44px 10px 18px;font-size:14px;font-family:'DM Sans',sans-serif;outline:none;box-shadow:0 2px 10px rgba(45,36,96,.06)" oninput="cdpBuscarLive()" onkeydown="if(event.key==='Enter'){event.preventDefault();cdpBuscar();}else if(event.key==='Escape'){cdpLimpiarBusqueda();}">
+            <button id="cdp-buscar-x" onclick="cdpLimpiarBusqueda()" title="Limpiar búsqueda (Esc)" style="display:none;position:absolute;right:7px;top:50%;transform:translateY(-50%);width:28px;height:28px;border-radius:50%;border:none;background:var(--border);color:var(--muted);cursor:pointer;font-size:13px"><i class="fa-solid fa-xmark"></i></button>
+          </div>
           <button class="btn btn-outline btn-sm" onclick="cdpBuscar()"><i class="fa-solid fa-magnifying-glass"></i> Buscar</button>
         </div>
+        <div style="font-size:11.5px;color:var(--hint);margin:-.45rem 0 .9rem 4px">Se busca mientras escribes · por nombre o teléfono (con o sin 503) · Esc o ✕ limpia</div>
         <div id="cdp-timeline"><div class="empty"><i class="fa-solid fa-users"></i><p>Busca un cliente para ver su actividad.</p></div></div>
       </div>
 
@@ -3430,26 +3434,69 @@ function calcularClientes(){
     var tel = normalizarTel(o.contacto);
     if (!tel) return;
     if (!map[tel]) {
-      map[tel] = { tel:tel, nombre:o.nombre, contacto:o.contacto, pedidos:0, totalComprado:0, totalPatrocinado:0, ultimaCompra:o.fecha };
+      map[tel] = { tel:tel, nombre:o.nombre, contacto:o.contacto, pedidos:0, totalComprado:0, totalPatrocinado:0, ultimaCompra:o.fecha, ordenes:[] };
     }
     var c = map[tel];
     c.pedidos += 1;
     var monto = (parseFloat(o.precio)||0) * (parseInt(o.cantidad)||1);
     if (o.consumoInterno) { c.totalPatrocinado += monto; } else { c.totalComprado += monto; }
+    // Historial de pedidos con dirección: alimenta la fila desplegable (▸).
+    c.ordenes.push({
+      orden: o.orden || o.ref || '',
+      fecha: o.fecha || '',
+      direccion: o.direccion || '',
+      zona: o.zona || '',
+      total: (Number(o.total) > 0 ? Number(o.total) : monto)
+    });
     // Se queda con el nombre/contacto y dirección de la orden más reciente de este cliente.
     if (new Date(o.fecha) > new Date(c.ultimaCompra)) {
       c.ultimaCompra = o.fecha; c.nombre = o.nombre; c.contacto = o.contacto;
     }
   });
-  return Object.keys(map).map(function(k){ return map[k]; });
+  var lista = Object.keys(map).map(function(k){ return map[k]; });
+  // Pedidos más recientes primero dentro de cada cliente.
+  lista.forEach(function(c){
+    c.ordenes.sort(function(a,b){ return new Date(b.fecha||0) - new Date(a.fecha||0); });
+  });
+  return lista;
+}
+// Fila desplegable (▸) con TODOS los pedidos del cliente y su dirección.
+function htmlDetalleCliente(c){
+  var lista = c.ordenes || [];
+  if(!lista.length) return '<div style="font-size:12px;color:var(--muted);padding:6px 0">Sin pedidos registrados.</div>';
+  var h = '<div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:6px"><i class="fa-solid fa-location-dot" style="color:var(--coral)"></i> Pedidos y direcciones de envío</div>';
+  lista.forEach(function(p){
+    var dir = p.direccion
+      ? esc(p.direccion) + (p.zona ? ' · ' + esc(p.zona) : '')
+      : '<span style="color:var(--hint)">Sin dirección registrada</span>';
+    h += '<div style="display:flex;gap:12px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--border);font-size:12.5px;align-items:baseline">'
+      + '<span style="font-family:\'DM Mono\',monospace;font-weight:600;color:var(--navy);min-width:130px">' + esc(p.orden) + '</span>'
+      + '<span style="color:var(--muted);min-width:85px">' + (p.fecha ? p.fecha.slice(0,10) : '') + '</span>'
+      + '<span style="flex:1;min-width:200px">' + dir + '</span>'
+      + '<span style="font-weight:700;color:var(--green)">$' + Number(p.total||0).toFixed(2) + '</span>'
+      + '</div>';
+  });
+  return h;
+}
+// Estado de las filas abiertas: {tel:true}. Persiste mientras navegas el panel.
+var _cliAbiertos = {};
+function toggleClienteDetalle(tel){
+  _cliAbiertos[tel] = !_cliAbiertos[tel];
+  renderClientes();
 }
 function renderClientes(){
-  var buscar = (document.getElementById('cli-buscar').value || '').trim().toLowerCase();
+  var buscar = (document.getElementById('cli-buscar').value || '').trim();
+  var qTxt = normTxt(buscar);          // sin acentos/mayúsculas
+  var qTel = normalizarTel(buscar);    // solo dígitos
   var orden = document.getElementById('cli-orden').value;
   var clientes = calcularClientes();
-  if (buscar) {
+  if (qTxt || qTel) {
     clientes = clientes.filter(function(c){
-      return (c.nombre||'').toLowerCase().indexOf(buscar)>=0 || normalizarTel(c.contacto).indexOf(normalizarTel(buscar))>=0;
+      // Nombre con normalización, o teléfono parcial (con/sin 503). Antes
+      // normalizarTel('')='' y indexOf('')=0 hacía que TODO coincidiera.
+      var okNom = qTxt.length >= 2 && normTxt(c.nombre).indexOf(qTxt) >= 0;
+      var okTel = qTel.length >= 3 && telContiene(normalizarTel(c.contacto), qTel);
+      return okNom || okTel;
     });
   }
   if (orden==='masCompra') clientes.sort(function(a,b){ return b.totalComprado - a.totalComprado; });
@@ -3467,9 +3514,14 @@ function renderClientes(){
   _clientesData = clientes; // usado por exportación CSV/PDF
   var tbl = document.getElementById('tbl-clientes');
   if (!clientes.length) { tbl.innerHTML = '<div class="empty"><i class="fa-solid fa-users"></i><p>Sin resultados.</p></div>'; return; }
-  tbl.innerHTML = '<table><thead><tr><th>#</th><th>Cliente</th><th>Contacto</th><th style="text-align:center">Pedidos</th><th style="text-align:right">Total comprado</th><th style="text-align:right">Patrocinado</th><th>Última compra</th></tr></thead><tbody>' +
+  tbl.innerHTML = '<table><thead><tr><th style="width:30px"></th><th>#</th><th>Cliente</th><th>Contacto</th><th style="text-align:center">Pedidos</th><th style="text-align:right">Total comprado</th><th style="text-align:right">Patrocinado</th><th>Última compra</th></tr></thead><tbody>' +
     clientes.map(function(c, i){
-      return '<tr><td style="font-weight:700;color:var(--navy)">'+(i+1)+'</td><td style="font-weight:500">'+esc(c.nombre)+'</td><td style="font-size:12px">'+esc(c.contacto)+'</td><td style="text-align:center;font-weight:600">'+c.pedidos+'</td><td style="text-align:right;font-weight:600;color:var(--green)">$'+c.totalComprado.toFixed(2)+'</td><td style="text-align:right;font-size:12px;color:'+(c.totalPatrocinado>0?'#6d28d9':'var(--hint)')+'">'+(c.totalPatrocinado>0?'$'+c.totalPatrocinado.toFixed(2):'–')+'</td><td style="font-size:12px;color:var(--muted)">'+(c.ultimaCompra?c.ultimaCompra.slice(0,10):'')+'</td></tr>';
+      var abierto = !!_cliAbiertos[c.tel];
+      var fila = '<tr><td style="text-align:center"><button type="button" onclick="toggleClienteDetalle(\''+esc(c.tel)+'\')" title="Ver pedidos y direcciones" style="border:none;background:none;cursor:pointer;color:var(--navy);font-size:14px;padding:2px 6px;transition:transform .15s;transform:rotate('+(abierto?90:0)+'deg)">▸</button></td><td style="font-weight:700;color:var(--navy)">'+(i+1)+'</td><td style="font-weight:500">'+esc(c.nombre)+'</td><td style="font-size:12px">'+esc(c.contacto)+'</td><td style="text-align:center;font-weight:600">'+c.pedidos+'</td><td style="text-align:right;font-weight:600;color:var(--green)">$'+c.totalComprado.toFixed(2)+'</td><td style="text-align:right;font-size:12px;color:'+(c.totalPatrocinado>0?'#6d28d9':'var(--hint)')+'">'+(c.totalPatrocinado>0?'$'+c.totalPatrocinado.toFixed(2):'–')+'</td><td style="font-size:12px;color:var(--muted)">'+(c.ultimaCompra?c.ultimaCompra.slice(0,10):'')+'</td></tr>';
+      if(abierto){
+        fila += '<tr><td></td><td colspan="7" style="background:#f8f9fc;padding:10px 14px;border-bottom:2px solid var(--border)">' + htmlDetalleCliente(c) + '</td></tr>';
+      }
+      return fila;
     }).join('') + '</tbody></table>';
 }
 function exportarClientesCSV(){
@@ -4636,27 +4688,86 @@ function cerrarNavegacionVisitante(){
 }
 
 // ── Customer 360 ──
+// ── Customer 360 · búsqueda (live, por nombre o teléfono) ──
+var _cdpBusqTimer = null;
+var _cdpBusqSeq = 0;
+// Texto normalizado: minúsculas, sin acentos, espacios simples — para que
+// "Maria", "maría" o " MARIA " casen igual.
+function normTxt(s){
+  return String(s == null ? '' : s).toLowerCase()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, ' ').trim();
+}
+// Coincidencia parcial de teléfono que entiende el prefijo 503 (con o sin él).
+function telContiene(tel, q){
+  if(!q || !tel) return false;
+  if(tel.indexOf(q) >= 0) return true;
+  var q2 = q.replace(/^503/, '');
+  if(q2.length >= 3 && tel.indexOf(q2) >= 0) return true;
+  var t2 = tel.replace(/^503/, '');
+  if(t2.length >= 3 && t2.indexOf(q) >= 0) return true;
+  return false;
+}
+function cdpBuscarLive(){
+  var inp = document.getElementById('cdp-buscar');
+  var x = document.getElementById('cdp-buscar-x');
+  var v = (inp && inp.value || '').trim();
+  if(x) x.style.display = v ? 'flex' : 'none';
+  if(_cdpBusqTimer) clearTimeout(_cdpBusqTimer);
+  if(!v){ _cdpBusqSeq++; cdpResetearTimeline(); return; }
+  _cdpBusqTimer = setTimeout(cdpBuscar, 300);
+}
+function cdpLimpiarBusqueda(){
+  if(_cdpBusqTimer){ clearTimeout(_cdpBusqTimer); _cdpBusqTimer = null; }
+  _cdpBusqSeq++; // invalida cualquier búsqueda en vuelo
+  var inp = document.getElementById('cdp-buscar');
+  if(inp) inp.value = '';
+  var x = document.getElementById('cdp-buscar-x');
+  if(x) x.style.display = 'none';
+  cdpResetearTimeline();
+  if(inp) inp.focus();
+}
+function cdpResetearTimeline(){
+  var el = document.getElementById('cdp-timeline');
+  if(el) el.innerHTML = '<div class="empty"><i class="fa-solid fa-users"></i><p>Busca un cliente para ver su actividad.</p></div>';
+}
 function cdpBuscar(){
-  var q = (document.getElementById('cdp-buscar').value || '').trim().toLowerCase();
-  if(!q) return;
+  var raw = (document.getElementById('cdp-buscar').value || '').trim();
+  var x = document.getElementById('cdp-buscar-x');
+  if(x) x.style.display = raw ? 'flex' : 'none';
+  if(!raw){ cdpResetearTimeline(); return; }
+  var qTxt = normTxt(raw);
+  var qTel = raw.replace(/\D/g, '');
+  if(qTxt.length < 2 && qTel.length < 3){
+    document.getElementById('cdp-timeline').innerHTML = '<div class="empty"><i class="fa-solid fa-magnifying-glass"></i><p>Escribe al menos 2 letras o 3 dígitos.</p></div>';
+    return;
+  }
+  var seq = ++_cdpBusqSeq;
+  document.getElementById('cdp-timeline').innerHTML = '<div class="empty"><i class="fa-solid fa-circle-notch fa-spin"></i><p>Buscando…</p></div>';
   // Si _solicitudes está vacío, cargarlas primero para no perder SOL pendientes
   if(!_solicitudes.length){
     gasCall({method:'GET', params:'action=solicitudes'}, function(err, res){
       if(!err && Array.isArray(res)) _solicitudes = res;
-      _cdpBuscarEjecutar(q);
+      if(seq !== _cdpBusqSeq) return; // búsqueda más reciente ya tomó el control
+      _cdpBuscarEjecutar(raw, seq);
     });
   }else{
-    _cdpBuscarEjecutar(q);
+    _cdpBuscarEjecutar(raw, seq);
   }
 }
-function _cdpBuscarEjecutar(q){
-  var byTel = q.replace(/\D/g, '');
+function _cdpBuscarEjecutar(raw, seq){
+  var q = normTxt(raw);
+  var byTel = raw.replace(/\D/g, '');
+  var coincideTel = function(tel){ return telContiene(tel, byTel); };
+  var coincideNom = function(nom){ return q.length >= 2 && normTxt(nom).indexOf(q) >= 0; };
   var clientes = {};
   _cdpEventos.forEach(function(e){
     if(!e.contacto) return;
     var nom = (e.data && e.data.nombre) || '';
     var tel = e.contacto.replace(/\D/g, '');
-    if(tel.indexOf(byTel) < 0 && nom.toLowerCase().indexOf(q) < 0) return;
+    // OJO: antes `tel.indexOf('')` daba 0 (siempre coincidía) y una búsqueda
+    // por nombre devolvía TODOS los clientes. Ahora cada criterio exige longitud.
+    if(!(coincideTel(tel) || coincideNom(nom))) return;
     if(!clientes[tel]) clientes[tel] = { contacto: e.contacto, nombre: nom, eventos: [] };
     clientes[tel].eventos.push(e);
   });
@@ -4665,7 +4776,7 @@ function _cdpBuscarEjecutar(q){
     lista.forEach(function(o){
       var tel = String(o.contacto||'').replace(/\D/g,'');
       var nom = o.nombre || '';
-      if(!tel || (tel.indexOf(byTel) < 0 && nom.toLowerCase().indexOf(q) < 0)) return;
+      if(!tel || !(coincideTel(tel) || coincideNom(nom))) return;
       if(!clientes[tel]) clientes[tel] = { contacto: o.contacto||tel, nombre: nom, eventos: [] };
       var numOrden = o.orden || o.ref || '';
       var yaTieneCompra = clientes[tel].eventos.some(function(e){ return e.evento==='purchase' && e.data && e.data.orden===numOrden; });
@@ -4676,29 +4787,57 @@ function _cdpBuscarEjecutar(q){
   }
   _agregarDesdeOrdenes(_ordenes);
   _agregarDesdeOrdenes(_solicitudes);
+  if(seq !== _cdpBusqSeq) return;
   var lista = Object.keys(clientes);
   if(!lista.length){ document.getElementById('cdp-timeline').innerHTML = '<div class="empty"><i class="fa-solid fa-user-xmark"></i><p>No se encontraron clientes con ese criterio.</p></div>'; return; }
   // Traer códigos personales desde PropertiesService (una sola llamada)
   fetch(GAS,{method:'POST',headers:{'Content-Type':'text/plain'},
     body:JSON.stringify({action:'obtenerCodigosLote',token:API_TOKEN,tels:lista})
   }).then(function(r){return r.json();}).then(function(d){
+    if(seq !== _cdpBusqSeq) return;
     var codigos=(d&&d.ok)?(d.codigos||{}) : {};
     lista.forEach(function(tel){
       if(codigos[tel]) clientes[tel].codigo_cliente = codigos[tel];
     });
     cdpRender360(clientes);
   }).catch(function(){
+    if(seq !== _cdpBusqSeq) return;
     cdpRender360(clientes);
   });
 }
 
 function cdpRender360(clientes){
   var html = '';
+  // Índice de órdenes/solicitudes por número de orden para resolver en cada
+  // compra: ¿de dónde vino (tienda o CRM) y qué productos incluye?
+  var ordenPorNum = {};
+  (_ordenes||[]).forEach(function(o){ if(o.orden) ordenPorNum[o.orden] = o; });
+  (_solicitudes||[]).forEach(function(s){
+    if(s.ref) ordenPorNum[s.ref] = s;
+    if(s.orden) ordenPorNum[s.orden] = s;
+  });
+  // Origen de una compra: Canal Digital/WEB = tienda; resto = CRM ingresado a mano.
+  function origenDe(o){
+    if(!o) return '';
+    var canal = String(o.canal||'').trim();
+    var vend  = String(o.vendedor||'').trim().toUpperCase();
+    if(canal === 'Canal Digital' || vend === 'WEB') return 'tienda';
+    if(canal || vend) return 'crm';
+    return '';
+  }
   Object.keys(clientes).forEach(function(tel){
     var c = clientes[tel];
     c.eventos.sort(function(a,b){ return a.ts < b.ts ? 1 : -1; });
     var compras = c.eventos.filter(function(e){ return e.evento === 'purchase'; });
     var visitas = c.eventos.filter(function(e){ return e.evento === 'page_view' && e.data && e.data.screen === 's-catalogo'; });
+    // Resumen de origen de las compras de este cliente
+    var nTienda = 0, nCrm = 0;
+    compras.forEach(function(e){
+      var o = ordenPorNum[(e.data && e.data.orden) || ''];
+      var org = origenDe(o);
+      if(!org) return; // sin orden local no se puede determinar
+      if(org === 'tienda') nTienda++; else nCrm++;
+    });
     // Buscar fechaNac en órdenes
     var fechaNac = '';
     var codigoCliente = c.codigo_cliente || '';
@@ -4712,12 +4851,19 @@ function cdpRender360(clientes){
       }
     }
     html += '<div class="card" style="margin-bottom:1rem">';
-    html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">';
+    html += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:10px;flex-wrap:wrap">';
     html += '<div><strong style="font-size:15px">' + escHtml(c.nombre || tel) + '</strong><br><span style="font-size:12px;color:var(--muted)">' + escHtml(c.contacto) + '</span>';
     if(fechaNac) html += '<br><span style="font-size:11px;color:var(--amber)">' + _svgCake + ' ' + escHtml(fechaNac) + '</span>';
     if(codigoCliente) html += '<br><span style="font-size:11px;color:var(--navy);font-weight:600">Código: ' + escHtml(codigoCliente) + '</span>';
     html += '</div>';
-    html += '<div style="text-align:right;font-size:11px;color:var(--muted)">' + visitas.length + ' visitas · ' + compras.length + ' compras</div>';
+    html += '<div style="text-align:right;font-size:11px;color:var(--muted)">' + visitas.length + ' visitas · ' + compras.length + ' compras';
+    if(nTienda || nCrm){
+      html += '<div style="margin-top:4px;display:flex;gap:5px;justify-content:flex-end;flex-wrap:wrap">';
+      if(nTienda) html += '<span style="background:#e8f5ee;color:#14532d;border:1px solid #c8e6cf;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700">Tienda · ' + nTienda + '</span>';
+      if(nCrm) html += '<span style="background:#eef6ff;color:#1d4f8b;border:1px solid #bcd7f5;padding:1px 7px;border-radius:999px;font-size:10px;font-weight:700">CRM · ' + nCrm + '</span>';
+      html += '</div>';
+    }
+    html += '</div>';
     html += '</div>';
     html += '<div style="max-height:260px;overflow-y:auto;font-size:12px">';
     c.eventos.slice(0, 50).forEach(function(e){
@@ -4729,10 +4875,24 @@ function cdpRender360(clientes){
       else if(e.evento === 'checkout_start'){ ico = 'fa-arrow-right-to-bracket'; color = 'var(--amber)'; }
       else if(e.evento === 'page_view'){ ico = 'fa-eye'; color = 'var(--hint)'; }
       var lbl = e.evento;
-      if(e.evento === 'purchase' && e.data) lbl = 'Compra ' + (e.data.orden || '');
+      var extra = '';
+      if(e.evento === 'purchase' && e.data){
+        var refCompra = e.data.orden || '';
+        var oCompra = ordenPorNum[refCompra] || null;
+        var org = origenDe(oCompra);
+        var monto = Number(e.data.total) || (oCompra && Number(oCompra.total)) || 0;
+        lbl = 'Compra ' + refCompra + (monto ? ' · $' + monto.toFixed(2) : '');
+        // Badge de origen: tienda vs CRM
+        if(org === 'tienda') extra += '<span style="display:inline-block;margin-left:6px;background:#e8f5ee;color:#14532d;border:1px solid #c8e6cf;padding:0 6px;border-radius:999px;font-size:10px;font-weight:700;vertical-align:1px">Tienda</span>';
+        else if(org === 'crm') extra += '<span style="display:inline-block;margin-left:6px;background:#eef6ff;color:#1d4f8b;border:1px solid #bcd7f5;padding:0 6px;border-radius:999px;font-size:10px;font-weight:700;vertical-align:1px">CRM</span>';
+        // Qué compró: SKUs de la orden/solicitud correspondiente
+        var prods = (oCompra && (oCompra.productos || (oCompra.items||[]).map(function(it){ return it.sku; }))) || [];
+        prods = prods.filter(Boolean);
+        if(prods.length) extra += '<div style="margin-top:2px;font-size:11px;color:var(--navy)"><i class="fa-solid fa-box" style="color:var(--hint);margin-right:4px"></i>' + escHtml(prods.join(' · ')) + '</div>';
+      }
       else if(e.evento === 'product_click' && e.data) lbl = 'Vio ' + (e.data.nombre || '');
       else if(e.evento === 'add_to_cart' && e.data) lbl = 'Agregó ' + (e.data.diseno || '') + ' ' + (e.data.color || '');
-      html += '<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--border)"><i class="fa-solid ' + ico + '" style="color:' + color + ';width:14px;text-align:center;margin-top:2px"></i><div style="flex:1">' + escHtml(lbl) + '</div><div style="color:var(--hint);white-space:nowrap;font-size:11px">' + (e.ts ? e.ts.slice(0,10) + ' ' + horaLocal(e.ts) : '') + '</div></div>';
+      html += '<div style="display:flex;gap:8px;padding:4px 0;border-bottom:1px solid var(--border)"><i class="fa-solid ' + ico + '" style="color:' + color + ';width:14px;text-align:center;margin-top:2px"></i><div style="flex:1">' + escHtml(lbl) + extra + '</div><div style="color:var(--hint);white-space:nowrap;font-size:11px">' + (e.ts ? e.ts.slice(0,10) + ' ' + horaLocal(e.ts) : '') + '</div></div>';
     });
     html += '</div></div>';
   });

@@ -113,6 +113,12 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);fon
 .s2{background:#faeeda;color:#854F0B}.s2::before{background:#854F0B}
 .s3{background:#faece7;color:#993C1D}.s3::before{background:#993C1D}
 .s4{background:#e8f5ee;color:#2e7d52}.s4::before{background:#2e7d52}
+/* Estado desplegable en la tabla Órdenes: mismo badge de siempre + flecha ▾,
+   con un <select> transparente encima. Un clic cambia el estado sin salir del
+   panel y sin tocar el botón 🚚 Track de la misma fila. */
+.est-wrap{position:relative;display:inline-flex;align-items:center;gap:4px;cursor:pointer;vertical-align:middle}
+.est-caret{font-size:9px;line-height:1;color:var(--hint)}
+.est-select{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0;margin:0;font-size:13px}
 .tw{overflow-x:auto}
 table{width:100%;border-collapse:collapse;font-size:13px}
 thead th{text-align:left;padding:7px 11px;font-size:10.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;background:var(--bg);border-bottom:1px solid var(--border)}
@@ -1135,6 +1141,11 @@ function entregadasEnRango(lista,desde,hasta){
     return parseInt(o.estado)===4;
   }).length;
 }
+// Entregadas de un conjunto ya filtrado por FECHA DE REGISTRO (criterio
+// único de Reportes): las que simplemente ya llegaron a estado 4.
+function entregadasDe(lista){
+  return (lista||[]).filter(function(o){ return parseInt(o.estado)===4; }).length;
+}
 var PANELS  = {
   overview:     ['Dashboard','DO · CARE · tiempo real'],
   nueva:        ['Nueva Venta · DO','Registro de conversión'],
@@ -1251,6 +1262,7 @@ function syncFromGAS(silent) {
     }
     if (res.ordenes) {
       var idsAntes = _ordenes.map(function(o){return o.id;});
+      var previas = _ordenes;
       _ordenes = aplicarTumbas(res.ordenes);
       // Aplicar filtro de rango de sincronización si está configurado
       var rangeDays = localStorage.getItem('ngd_sync_range_days');
@@ -1263,6 +1275,21 @@ function syncFromGAS(silent) {
           return f >= corte;
         });
       }
+      // Órdenes creadas localmente cuyo guardado aún no confirmó el servidor:
+      // se re-insertan para que no "desaparezcan" al ir de Tracking a Órdenes.
+      if (_nuevasPendientes.length) {
+        for (var np = 0; np < _nuevasPendientes.length; np++) {
+          var idNP = _nuevasPendientes[np], esta = false, loc = null;
+          for (var ep = 0; ep < _ordenes.length; ep++) { if (_ordenes[ep].id === idNP) { esta = true; break; } }
+          if (!esta) {
+            for (var pv = 0; pv < previas.length; pv++) { if (previas[pv].id === idNP) { loc = previas[pv]; break; } }
+            if (loc) _ordenes.unshift(loc);
+          }
+        }
+      }
+      // Los cambios locales aún no confirmados (estado, campos) se re-aplican
+      // encima: el sync nunca pisa un cambio recién hecho con un solo clic.
+      reaplicarPendientes();
       saveLocal();
       updateOverview();
       // Badge: cuenta órdenes que no existían antes de este sync
@@ -1280,22 +1307,104 @@ function syncFromGAS(silent) {
     }
     setSyncUI('ok', silent);
     actualizarIndicadorRangoSync();
+    // Si algo falló antes (save o update), este es buen momento para reintentar.
+    enviarPendientes();
     if (res.nuevasVentas > 0 || res.entregasActualizadas > 0) {
       showToast(res.nuevasVentas + ' venta(s) nueva(s) · ' + res.entregasActualizadas + ' entrega(s) actualizada(s)');
     }
   });
 }
 
+// ── Cola de cambios pendientes ─────────────────────────────────────────────
+// Todo cambio local (estado, campos, orden nueva, borrado) queda anotado aquí
+// hasta que el servidor lo confirma. Así:
+//   · un solo clic "queda gestionado": aunque el auto-sync de 30s traiga datos
+//     viejos, se reaplica encima lo que aún no está confirmado;
+//   · si un POST falla se reintenta solo (antes el callback estaba vacío y el
+//     fallo se perdía en silencio).
+var _pendCampos = {};        // id -> {campo: valor} sin confirmar en el servidor
+var _pushPendiente = false;  // true si el guardado completo (action=save) falló
+var _nuevasPendientes = [];  // ids de órdenes creadas localmente aún no guardadas
+var _enviandoPend = false;
+var _reintentoT = null;
+
+function programarReintento(){
+  if(_reintentoT) return;
+  _reintentoT = setTimeout(function(){ _reintentoT = null; enviarPendientes(); }, 15000);
+}
+
+// Reintenta lo que falte: primero el save completo (si falló), luego las
+// actualizaciones parciales pendientes, una por una.
+function enviarPendientes(){
+  if(_enviandoPend) return;
+  if(_pushPendiente){
+    // Con filtro de rango activo el local tiene solo parte de los pedidos:
+    // no reenviamos la hoja completa hasta que el usuario lo quite.
+    if(hayFiltroRangoActivo()){ programarReintento(); return; }
+    _enviandoPend = true;
+    pushToGAS(function(ok){
+      _enviandoPend = false;
+      if(!ok){ setSyncUI('error', true); programarReintento(); }
+      if(Object.keys(_pendCampos).length) enviarPendientes();
+    });
+    return;
+  }
+  var ids = Object.keys(_pendCampos);
+  if(!ids.length) return;
+  var id = ids[0];
+  var campos = {}, k;
+  for(k in _pendCampos[id]){ if(Object.prototype.hasOwnProperty.call(_pendCampos[id],k)) campos[k] = _pendCampos[id][k]; }
+  _enviandoPend = true;
+  gasCall({method:'POST', body:{action:'update', id:String(id), fields:campos}}, function(err, res){
+    _enviandoPend = false;
+    if(!err && res && res.ok){
+      // Borra solo los campos que se enviaron: si el usuario cambió algo
+      // mientras viajaba, ese valor nuevo sigue pendiente y se reenvía.
+      for(k in campos){
+        if(Object.prototype.hasOwnProperty.call(campos,k) && _pendCampos[id] && _pendCampos[id][k] === campos[k]) delete _pendCampos[id][k];
+      }
+      if(_pendCampos[id] && !Object.keys(_pendCampos[id]).length) delete _pendCampos[id];
+    } else {
+      setSyncUI('error', true);
+      programarReintento();
+    }
+    if(Object.keys(_pendCampos).length) enviarPendientes();
+  });
+}
+
+// Reaplica sobre la lista recién bajada todos los cambios aún no confirmados.
+function reaplicarPendientes(){
+  var keys = Object.keys(_pendCampos);
+  if(!keys.length) return;
+  for(var n=0; n<keys.length; n++){
+    var key = keys[n], o = null;
+    for(var i=0; i<_ordenes.length; i++){ if(String(_ordenes[i].id) === key){ o = _ordenes[i]; break; } }
+    if(!o) continue; // la orden todavía no llegó del servidor (o se borró)
+    var p = _pendCampos[key];
+    for(var k in p){ if(k !== '_ts' && Object.prototype.hasOwnProperty.call(p,k)) o[k] = p[k]; }
+  }
+}
+
 function pushToGAS(onDone) {
+  // Snapshot de los ids que este envío cubre: al confirmarse, solo esos
+  // salen de la cola de pendientes (una orden creada después sigue pendiente).
+  var idsEnSnapshot = _ordenes.map(function(o){ return o.id; });
+  _pushPendiente = true;
   gasCall({method:'POST', body:{action:'save', data:_ordenes}}, function(err, res){
     if (err || !res || !res.ok) { if(onDone) onDone(false); return; }
+    _pushPendiente = false;
+    _nuevasPendientes = _nuevasPendientes.filter(function(id){ return idsEnSnapshot.indexOf(id) < 0; });
     if (onDone) onDone(true);
   });
 }
 
 function updateGASField(id, fields) {
-  // Fire and forget — instant UI, background sync
-  gasCall({method:'POST', body:{action:'update', id:String(id), fields:fields}}, function(){});
+  // Anota el cambio como pendiente y lo envía en background. Si el sync de 30s
+  // llega con datos viejos, reaplicarPendientes() lo vuelve a poner encima.
+  var key = String(id);
+  if(!_pendCampos[key]) _pendCampos[key] = {};
+  for(var k in fields){ if(Object.prototype.hasOwnProperty.call(fields,k)) _pendCampos[key][k] = fields[k]; }
+  enviarPendientes();
 }
 
 function setSyncUI(state, silent) {
@@ -2504,8 +2613,9 @@ function guardar(){
   var esAbono = pagoSel === 'Abono 50%';
   var totalOrden = cantidad*precio+recargo;
   var pendFinal = pendientePago || esAbono;
+  var idNueva = Date.now();
   _ordenes.unshift({
-    id:Date.now(), orden:orden, nombre:nombre, contacto:contacto, direccion:dir, referencia:ref,
+    id:idNueva, orden:orden, nombre:nombre, contacto:contacto, direccion:dir, referencia:ref,
     zona:zona, vendedor:vend, precio:precio, cantidad:cantidad, total:totalOrden, recargoEnvio:recargo, canal:canal,
     pago:pagoSel, productos:skus.slice(), estado:vf('f-estado'), notas:vf('f-notas'),
     fecha:new Date().toISOString(), fechaEntrega:fechaEntrega, mapaLink:mapaLink,
@@ -2519,10 +2629,12 @@ function guardar(){
   saveLocal();
   ok.style.display='flex'; setTimeout(function(){ ok.style.display='none'; },4000);
   limpiar(); updateOverview();
-  // Push to GAS immediately
+  // Push to GAS immediately — y queda anotada como pendiente hasta que el
+  // servidor la confirme (si falla, el sync la reintenta y no desaparece).
+  _nuevasPendientes.push(idNueva);
   pushToGAS(function(success){
     if (success) setSyncUI('ok', false);
-    else setSyncUI('error', false);
+    else { setSyncUI('error', false); programarReintento(); }
   });
 }
 function showErr(msg){ document.getElementById('err-txt').textContent=msg; var e=document.getElementById('alrt-err'); e.style.display='flex'; setTimeout(function(){e.style.display='none';},4000); }
@@ -2788,6 +2900,24 @@ function horaLocal(iso){
     return d.toLocaleTimeString('es-SV',{timeZone:'America/El_Salvador',hour:'numeric',minute:'2-digit',hour12:true});
   }catch(e){return iso.slice(11,16);}
 }
+// Celda "Estado" de la tabla: en Órdenes es desplegable (un clic para cambiar
+// el estado, sin salir del panel); en Reportes queda el badge simple.
+function celdaEstado(o,editable){
+  var est=parseInt(o.estado)||0;
+  var badge='<span class="status '+SCLS[est]+'">'+ESTADOS[est]+'</span>';
+  if(!editable) return badge;
+  var opts='';
+  for(var i=0;i<ESTADOS.length;i++) opts+='<option value="'+i+'"'+(i===est?' selected':'')+'>'+ESTADOS[i]+'</option>';
+  return '<span class="est-wrap" title="Clic para cambiar el estado">'+badge+'<span class="est-caret">▾</span>'+
+    '<select class="est-select" aria-label="Cambiar estado" onchange="cambiarEstadoTabla('+o.id+',this)">'+opts+'</select></span>';
+}
+// Cambio de estado viniendo de la tabla Órdenes: misma ruta que Tracking
+// (guardado local + historial + cola de sync con reintento).
+function cambiarEstadoTabla(id, sel){
+  var nvo=parseInt(sel.value,10);
+  if(isNaN(nvo)) return;
+  actualizarEstado(id, nvo, null);
+}
 function buildTable(data,cid,deletable,conEnvio){
   var c=document.getElementById(cid);
   if(!data.length){ c.innerHTML='<div class="empty"><i class="fa-regular fa-folder-open"></i><p>Sin resultados.</p></div>'; return; }
@@ -2801,7 +2931,7 @@ function buildTable(data,cid,deletable,conEnvio){
     var prodSwitch = renderProdSwitch(o);
     var pagoMetodo = o.pago === 'Efectivo' ? 'Contra entrega' : (o.pago || 'Transferencia');
     var pagoBadge = o.pagoConfirmado ? '<span class="bdg-pago verde" style="font-size:9px">'+pagoMetodo+'</span>' : '<span style="font-size:11px;font-weight:500">'+pagoMetodo+'</span>';
-    return '<tr><td class="mono">'+esc(o.orden)+'</td><td style="font-size:12px;color:var(--muted)">'+(o.fecha?o.fecha.slice(0,10):'')+(o.fecha&&o.fecha.length>10?'<div style="font-size:10px;color:var(--hint)">'+horaLocal(o.fecha)+'</div>':'')+'</td><td style="font-size:12px">'+fe+'</td><td><div style="font-weight:500">'+esc(o.nombre)+'</div><div style="font-size:11px;color:var(--muted)">'+esc(o.direccion||'')+'</div></td><td style="font-size:12px">'+esc(o.contacto)+'</td><td><span class="zona-pill">'+esc(o.zona)+'</span></td><td style="font-size:12px">'+esc(o.canal||'–')+'</td><td style="text-align:center;font-size:11px">'+pagoBadge+'</td><td style="text-align:center;font-weight:600">'+(o.cantidad||1)+'</td><td style="text-align:right">$'+(o.precio||0).toFixed(2)+'</td><td style="text-align:right;font-weight:600;color:var(--navy)">$'+tot+'</td>'+envioTd+'<td style="font-size:11px">'+renderSkuColor(o.productos||[], deletable)+'</td><td><span class="status '+SCLS[parseInt(o.estado)||0]+'">'+ESTADOS[parseInt(o.estado)||0]+'</span>'+pendBadge+ciBadge+prodSwitch+'</td>'+(deletable?'<td style="text-align:center"><button class="btn btn-outline btn-xs" onclick="irATracking('+o.id+')" title="Tracking"><i class="fa-solid fa-truck-fast" style="color:var(--navy)"></i></button> <button class="btn btn-outline btn-xs" onclick="abrirEditarOrden('+o.id+')" title="Editar orden"><i class="fa-solid fa-pen" style="color:var(--navy)"></i></button></td><td><button class="del-btn" onclick="eliminar('+o.id+')"><i class="fa-solid fa-trash-can"></i></button></td>':'')+'</tr>';
+    return '<tr><td class="mono">'+esc(o.orden)+'</td><td style="font-size:12px;color:var(--muted)">'+(o.fecha?o.fecha.slice(0,10):'')+(o.fecha&&o.fecha.length>10?'<div style="font-size:10px;color:var(--hint)">'+horaLocal(o.fecha)+'</div>':'')+'</td><td style="font-size:12px">'+fe+'</td><td><div style="font-weight:500">'+esc(o.nombre)+'</div><div style="font-size:11px;color:var(--muted)">'+esc(o.direccion||'')+'</div></td><td style="font-size:12px">'+esc(o.contacto)+'</td><td><span class="zona-pill">'+esc(o.zona)+'</span></td><td style="font-size:12px">'+esc(o.canal||'–')+'</td><td style="text-align:center;font-size:11px">'+pagoBadge+'</td><td style="text-align:center;font-weight:600">'+(o.cantidad||1)+'</td><td style="text-align:right">$'+(o.precio||0).toFixed(2)+'</td><td style="text-align:right;font-weight:600;color:var(--navy)">$'+tot+'</td>'+envioTd+'<td style="font-size:11px">'+renderSkuColor(o.productos||[], deletable)+'</td><td>'+celdaEstado(o,deletable)+pendBadge+ciBadge+prodSwitch+'</td>'+(deletable?'<td style="text-align:center"><button class="btn btn-outline btn-xs" onclick="irATracking('+o.id+')" title="Tracking"><i class="fa-solid fa-truck-fast" style="color:var(--navy)"></i></button> <button class="btn btn-outline btn-xs" onclick="abrirEditarOrden('+o.id+')" title="Editar orden"><i class="fa-solid fa-pen" style="color:var(--navy)"></i></button></td><td><button class="del-btn" onclick="eliminar('+o.id+')"><i class="fa-solid fa-trash-can"></i></button></td>':'')+'</tr>';
   }).join('')+'</tbody></table>';
 }
 function eliminar(id){
@@ -2812,6 +2942,7 @@ function eliminar(id){
   addTumba(id); // marca como eliminada ANTES de tocar el servidor — sobrevive a syncs en curso
   var ordenBorrada = _ordenes.filter(function(o){return o.id===id;})[0];
   _ordenes=_ordenes.filter(function(o){return o.id!==id;});
+  delete _pendCampos[String(id)]; // sus cambios pendientes ya no aplican
   saveLocal(); renderOrdenes(); updateOverview();
   pushToGAS(function(success){
     if (success) {
@@ -2821,6 +2952,7 @@ function eliminar(id){
       // Si falla, dejamos la tumba: la próxima sync seguirá ocultando la orden
       // y un próximo intento de guardar la volverá a enviar.
       setSyncUI('error', false);
+      programarReintento();
     }
   });
   // Si esta orden vino de un Formulario de Google (tiene _ts), avisamos al
@@ -3104,9 +3236,15 @@ function volverTrack(){ document.getElementById('track-detail').style.display='n
 
 function actualizarEstado(id,nvo,el){
   // ── PASO 1: UI instantánea — sin esperar nada ──
+  // el es opcional: si el cambio viene de la tabla Órdenes (donde no hay
+  // botón de Tracking) se marca directamente el estado que corresponde.
   var opts=document.getElementById('estado-opts');
-  if(opts){ var bs=opts.querySelectorAll('.ss-opt'); for(var i=0;i<bs.length;i++) bs[i].classList.remove('sel'); }
-  el.classList.add('sel');
+  if(opts){
+    var bs=opts.querySelectorAll('.ss-opt');
+    for(var i=0;i<bs.length;i++) bs[i].classList.remove('sel');
+    if(el) el.classList.add('sel');
+    else if(bs[nvo]) bs[nvo].classList.add('sel');
+  }
   // Actualizar badge de estado visualmente
   var badge = document.querySelector('#track-detail .status');
   if(badge){ badge.className='status '+SCLS[nvo]; badge.textContent=ESTADOS[nvo]; }
@@ -3142,6 +3280,9 @@ function actualizarEstado(id,nvo,el){
   setTimeout(function(){
     updateGASField(ordCopy.id, {estado:ordCopy.estado, historial:ordCopy.historial});
   }, 0);
+  // La tabla Órdenes (aunque esté oculta) se refresca al instante: al entrar
+  // con un clic ya se ve el estado nuevo, sin esperar el sync de 30s.
+  renderOrdenes();
 }
 
 function cpMsg(id){
@@ -3641,15 +3782,16 @@ function filtrarReporte(){
   var zona=document.getElementById('r-zona').value, est=document.getElementById('r-estado').value;
   var canal=document.getElementById('r-canal').value, vend=document.getElementById('r-vend').value.toLowerCase();
   var d=getOrd();
-  // Rango: cuenta la orden si se REGISTRÓ en el rango O si se ENTREGÓ en el
-  // rango (fecha del historial). Así las cifras reflejan lo que entra y lo
-  // que se entrega, no solo la fecha de creación.
-  if(desde||hasta)d=d.filter(function(o){return dentroRango(o.fecha,desde,hasta)||dentroRango(fechaEntregaOrden(o),desde,hasta);});
+  // Rango (criterio A): la orden cuenta UNA SOLA vez, en el mes en que se
+  // REGISTRÓ. Sin doble conteo con la entrega — una venta de noviembre
+  // entregada en diciembre ya no infla diciembre — y las órdenes aún no
+  // entregadas también cuentan, igual que en los archivos de ventas.
+  if(desde||hasta)d=d.filter(function(o){return dentroRango(o.fecha,desde,hasta);});
   if(zona)d=d.filter(function(o){return String(o.zona||'').trim().toLowerCase()===zona.toLowerCase();});
   if(est!=='')d=d.filter(function(o){return parseInt(o.estado)===parseInt(est);});
   if(canal)d=d.filter(function(o){return o.canal===canal;});
   if(vend)d=d.filter(function(o){return (o.vendedor||'').toLowerCase().indexOf(vend)>=0;});
-  var ent=entregadasEnRango(d,desde,hasta);
+  var ent=entregadasDe(d);
   var dPagado = d.filter(function(o){ return !o.consumoInterno; });
   var dPatrocinio = d.filter(function(o){ return o.consumoInterno; });
   var rev=dPagado.reduce(function(s,o){return s+(o.precio||0)*(o.cantidad||1);},0);
@@ -3666,9 +3808,9 @@ function filtrarReporte(){
   document.getElementById('rm-pat-n').textContent=dPatrocinio.length;
   document.getElementById('rm-pat-rev').textContent='$'+revPat.toFixed(2);
   dc('chartReporte');
-  // Cada orden se grafica bajo la fecha que la hizo entrar al rango:
-  // su fecha de registro si cae dentro, o si no, su fecha de entrega.
-  var bd={};d.forEach(function(o){var dd=dentroRango(o.fecha,desde,hasta)?diaISO(o.fecha):(diaISO(fechaEntregaOrden(o))||diaISO(o.fecha)||'?');bd[dd]=(bd[dd]||0)+1;});
+  // Cada orden se grafica bajo su fecha de REGISTRO — mismo criterio que las
+  // cifras: cuenta una sola vez, en el mes en que se creó.
+  var bd={};d.forEach(function(o){var dd=diaISO(o.fecha)||'?';bd[dd]=(bd[dd]||0)+1;});
   var lb=Object.keys(bd).sort();
   CH.chartReporte=new Chart(document.getElementById('chartReporte'),{type:'bar',data:{labels:lb,datasets:[{label:'Órdenes',data:lb.map(function(l){return bd[l];}),backgroundColor:'#2D2460',borderWidth:0,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:1,font:{size:11}},grid:{color:'rgba(0,0,0,0.04)'}},x:{ticks:{autoSkip:false,maxRotation:45,font:{size:10}},grid:{display:false}}}}});
   buildTable(d,'tbl-reporte',false,true);
@@ -3860,9 +4002,9 @@ function generarPdfReporte(o, data, fotos){
   doc.setFont('helvetica','bold');doc.setFontSize(13);doc.setTextColor(255);doc.text('Nugudú Store — Reporte CRM',gm,9.5);
   doc.setFont('helvetica','normal');doc.setFontSize(8);doc.setTextColor(200,195,220);doc.text('Generado: '+new Date().toLocaleString('es-SV'),W-gm,9.5,{align:'right'});
   // Cifras del encabezado = MISMO set filtrado que la tabla de abajo y misma
-  // lógica que los contadores en pantalla (entregadas por fecha de entrega).
-  var rD=document.getElementById('r-desde'), rH=document.getElementById('r-hasta');
-  var ent=entregadasEnRango(data,_reporteData&&rD?rD.value:'',_reporteData&&rH?rH.value:'');
+  // lógica que los contadores en pantalla (criterio A: se registró en el rango
+  // y ya llegó a estado 4).
+  var ent=entregadasDe(data);
   var rev=data.reduce(function(s,x){return s+(x.precio||0)*(x.cantidad||1);},0);
   var envio=data.reduce(function(s,x){return s+(Number(x.recargoEnvio)||0);},0);
   doc.setTextColor(50);doc.setFontSize(9);doc.text('Órdenes: '+data.length+'   Entregadas: '+ent+'   Tasa: '+(data.length?Math.round(ent/data.length*100):0)+'%   Productos: $'+rev.toFixed(2)+'   Envío: $'+envio.toFixed(2)+'   Total real: $'+(rev+envio).toFixed(2),gm,22);

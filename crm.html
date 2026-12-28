@@ -3880,10 +3880,14 @@ function renderInventario(){
     }};
     CH.chartInv=new Chart(document.getElementById('chartInv'),{
       type:'doughnut',
+      plugins:[centroInv], // Chart.js v4: los plugins inline van en config.plugins (el 3.er argumento de new Chart se ignora)
       data:{labels:gLabels,datasets:[{data:gDatos,backgroundColor:gColores,borderColor:'#fff',borderWidth:3,hoverOffset:6}]},
       options:{responsive:true,maintainAspectRatio:false,cutout:'64%',
         plugins:{
-          legend:{position:'bottom',labels:{boxWidth:12,boxHeight:12,font:{size:11.5},color:'#5b5786',padding:14},
+          legend:{position:'bottom',labels:{boxWidth:12,boxHeight:12,font:{size:11.5},color:'#5b5786',padding:14,
+            // OJO: generateLabels debe ir DENTRO de labels:{…} — si queda como
+            // hermano dentro de legend:{…}, Chart.js v4 lo ignora y sale la
+            // leyenda por defecto (sin unidades ni %).
             generateLabels:function(c){
               var d=c.data;
               return d.labels.map(function(lb,i){
@@ -3891,7 +3895,7 @@ function renderInventario(){
                 var pct=totalUnidades?Math.round(v/totalUnidades*100):0;
                 return {text:lb+': '+v+' u. ('+pct+'%)',fillStyle:d.datasets[0].backgroundColor[i],strokeStyle:'#fff',lineWidth:0,index:i};
               });
-            }},
+            }}},
           tooltip:{callbacks:{label:function(ctx){
             var v=ctx.parsed||0;
             var pct=totalUnidades?Math.round(v/totalUnidades*100):0;
@@ -3899,7 +3903,7 @@ function renderInventario(){
           }}}
         }
       }
-    },[centroInv]);
+    });
   }
 }
 

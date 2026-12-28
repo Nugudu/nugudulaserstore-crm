@@ -291,7 +291,7 @@ tbody tr:last-child td{border-bottom:none}
   <div class="nav" onclick="go('frepartidor')" id="nav-frepartidor"><i class="fa-solid fa-share-nodes"></i> Form. Repartidor</div>
   <div class="sb-sec">Análisis</div>
   <div class="nav" onclick="go('clientes')" id="nav-clientes"><i class="fa-solid fa-users"></i> Clientes</div>
-  <div class="nav" onclick="go('inventario')" id="nav-inventario"><i class="fa-solid fa-boxes-stacked"></i> Inventario</div>
+  <div class="nav" onclick="go('inventario')" id="nav-inventario"><i class="fa-solid fa-boxes-stacked"></i> Ventas</div>
   <div class="nav" onclick="go('analytics')" id="nav-analytics"><i class="fa-solid fa-chart-bar"></i> Analytics</div>
   <div class="nav" onclick="go('reportes')" id="nav-reportes"><i class="fa-solid fa-calendar-days"></i> Reportes</div>
   <div class="nav" onclick="go('cdp')" id="nav-cdp"><i class="fa-solid fa-database"></i> CDP</div>
@@ -593,8 +593,8 @@ tbody tr:last-child td{border-bottom:none}
 
     <div id="panel-inventario" class="panel">
       <div class="ph-row">
-        <div><h2>Inventario</h2><p>Detalle por pedido con unidades e ingresos reales · origen CRM/Tienda · calculado desde las órdenes registradas</p></div>
-        <div style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" onclick="exportPDF()"><i class="fa-solid fa-file-pdf"></i> PDF</button><button class="btn btn-outline btn-sm" onclick="syncYRender('inventario',this)"><i class="fa-solid fa-rotate"></i> Actualizar</button><button class="btn btn-outline btn-sm" onclick="confirmarLimpiarDatos()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar datos del CRM</button><button class="btn btn-primary btn-sm" onclick="irANuevoProducto()"><i class="fa-solid fa-plus"></i> Nuevo producto</button></div>
+        <div><h2>Ventas</h2><p>Detalle por pedido · unidades, ingresos y origen CRM/Tienda</p></div>
+        <div style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" onclick="exportPDF()"><i class="fa-solid fa-file-pdf"></i> PDF</button><button class="btn btn-outline btn-sm" onclick="syncYRender('inventario',this)"><i class="fa-solid fa-rotate"></i> Actualizar</button><button class="btn btn-outline btn-sm" onclick="confirmarLimpiarDatos()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar datos del CRM</button><button class="btn btn-primary btn-sm" onclick="irANuevoProducto()"><i class="fa-solid fa-plus"></i> Nueva venta</button></div>
       </div>
       <div class="g3">
         <div class="mc"><div class="ml">SKUs distintos</div><div class="mv" id="inv-skus" style="color:var(--navy)">0</div></div>
@@ -664,7 +664,7 @@ tbody tr:last-child td{border-bottom:none}
       </div>
       <div class="card chart-full"><div class="card-ttl"><i class="fa-solid fa-chart-column" style="color:var(--navy)"></i> Ventas por fecha</div><div style="position:relative;height:240px"><canvas id="chartReporte"></canvas></div></div>
       <div class="card">
-        <div class="card-ttl" style="justify-content:space-between"><span><i class="fa-solid fa-table" style="color:var(--navy)"></i> Base de datos filtrada</span><button class="btn btn-outline btn-sm" onclick="exportPDF()"><i class="fa-solid fa-download"></i> Exportar</button></div>
+        <div class="card-ttl" style="justify-content:space-between"><span><i class="fa-solid fa-table" style="color:var(--navy)"></i> Base de datos filtrada <span style="font-weight:400;font-size:11px;color:var(--muted)">· fila compacta · pulsa ▸ para ver toda la información</span></span><span style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" id="rep-expand-btn" onclick="toggleRepTodos()"><i class="fa-solid fa-angles-down"></i> Expandir todo</button><button class="btn btn-outline btn-sm" onclick="exportPDF()"><i class="fa-solid fa-download"></i> Exportar</button></span></div>
         <div class="tw" id="tbl-reporte"><div class="empty"><i class="fa-solid fa-filter"></i><p>Aplica un filtro para ver resultados.</p></div></div>
       </div>
     </div>
@@ -1168,7 +1168,7 @@ var PANELS  = {
   fvendedor:    ['Formulario Vendedores','Comparte con tu equipo de ventas'],
   frepartidor:  ['Formulario Repartidor','Comparte con tu repartidor'],
   clientes:     ['Clientes','Ranking de clientes por compras'],
-  inventario:   ['Inventario','Productos vendidos por SKU'],
+  inventario:   ['Ventas','Ventas registradas'],
   analytics:    ['Analytics','Productos más vendidos y canales'],
   reportes:     ['Reportes','Análisis por rango de fechas'],
   cdp:          ['CDP','Customer Data Platform — comportamiento y segmentos'],
@@ -2931,6 +2931,17 @@ function cambiarEstadoTabla(id, sel){
   if(isNaN(nvo)) return;
   actualizarEstado(id, nvo, null);
 }
+// Mismo camino que cambiarEstadoTabla, pero refrescando además el badge de
+// estado que vive dentro del modal "venta completa" (abrirEditarOrden).
+function cambiarEstadoModal(id, sel){
+  var nvo=parseInt(sel.value,10);
+  if(isNaN(nvo)) return;
+  actualizarEstado(id, nvo, null);
+  // Refresca todos los badges de estado del modal (encabezado + desplegable).
+  var ov=document.getElementById('modal-editar-overlay');
+  var bs=ov?ov.querySelectorAll('.status'):[];
+  for(var i=0;i<bs.length;i++){ bs[i].className='status '+SCLS[nvo]; bs[i].textContent=ESTADOS[nvo]; }
+}
 function buildTable(data,cid,deletable,conEnvio){
   var c=document.getElementById(cid);
   if(!data.length){ c.innerHTML='<div class="empty"><i class="fa-regular fa-folder-open"></i><p>Sin resultados.</p></div>'; return; }
@@ -2993,15 +3004,64 @@ function abrirEditarOrden(id){
   var o=_ordenes.filter(function(x){return x.id===id;})[0];
   if(!o) return;
   var overlay=document.getElementById('modal-editar-overlay');
+  // ── Información completa de la venta (solo lectura) ──────────────────────
+  // Aditivo: el modal pasa a ser también "venta completa". Los campos
+  // editables de abajo (nombre, contacto, dirección…) no cambian.
+  var est=parseInt(o.estado)||0;
+  var estOpts='';
+  for(var ei=0;ei<ESTADOS.length;ei++) estOpts+='<option value="'+ei+'"'+(ei===est?' selected':'')+'>'+ESTADOS[ei]+'</option>';
+  var repEdit=repartirUnidades(o);
+  var skusEdit=Object.keys(repEdit).map(function(k){
+    if(k==='SIN-SKU') return '<span class="sku-tag" style="background:#fcebeb;color:#a32d2d">Sin SKU registrado · '+repEdit[k]+' u.</span>';
+    return '<span class="sku-tag">'+esc(k)+' <b style="color:var(--navy)">'+repEdit[k]+' u.</b></span>';
+  }).join('');
+  var cantEdit=parseInt(o.cantidad)||1;
+  var punitEdit=parseFloat(o.precio)||0;
+  var envioEdit=Number(o.recargoEnvio)||0;
+  var metodoEdit=o.pago==='Efectivo'?'Contra entrega':(o.pago||'Transferencia');
+  function edCampo(rot,valor){ return '<div><span style="color:var(--muted)">'+rot+'</span><div style="font-weight:600;color:var(--navy)">'+valor+'</div></div>'; }
   var html='<div style="background:#fff;border-radius:var(--r);max-width:460px;width:92%;padding:1.4rem;box-shadow:0 12px 40px rgba(0,0,0,.25);max-height:88vh;overflow:auto">'+
     '<h3 style="font-size:16px;margin-bottom:4px">Editar orden '+esc(o.orden)+'</h3>'+
     '<p style="font-size:12px;color:var(--muted);margin-bottom:14px">Los cambios se guardan también en Google Sheets.</p>'+
-    (function(){ var b=badgePago(o,true); return b?'<div style="margin-bottom:12px">'+b+'</div>':''; })()+
+    '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:12px">'+
+      '<span class="status '+SCLS[est]+'">'+ESTADOS[est]+'</span>'+
+      (badgePago(o,true)||'')+
+      etiquetaOrigen(o)+
+    '</div>'+
+    '<div style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--rs);padding:.7rem .8rem;margin-bottom:12px;font-size:12px">'+
+      '<div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:7px"><i class="fa-solid fa-receipt" style="margin-right:5px"></i>Detalle de la venta</div>'+
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px">'+
+        edCampo('Fecha registro', o.fecha?o.fecha.slice(0,10):'–')+
+        edCampo('Entrega estimada', o.fechaEntrega?formatoFechaCorta(o.fechaEntrega):'–')+
+        edCampo('P.Unit', '$'+punitEdit.toFixed(2))+
+        edCampo('Total productos', '<span id="ed-total-view" style="color:var(--green)">$'+(punitEdit*cantEdit).toFixed(2)+'</span>')+
+        edCampo('Envío', envioEdit>0?'$'+envioEdit.toFixed(2):'–')+
+        edCampo('Canal', esc(o.canal||'–'))+
+        edCampo('Vendedor', esc(o.vendedor||'–'))+
+        edCampo('Pago', esc(metodoEdit))+
+      '</div>'+
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:9px;padding-top:8px;border-top:1px dashed var(--border)">'+
+        '<span style="color:var(--muted);font-size:11px">Estado:</span>'+
+        '<span class="est-wrap" title="Clic para cambiar el estado"><span class="status '+SCLS[est]+'">'+ESTADOS[est]+'</span><span class="est-caret">▾</span><select class="est-select" aria-label="Cambiar estado" onchange="cambiarEstadoModal('+o.id+',this)">'+estOpts+'</select></span>'+
+        '<span style="color:var(--muted);font-size:10.5px">· se guarda al instante, también si ya pagó</span>'+
+      '</div>'+
+    '</div>'+
+    '<div style="margin-bottom:12px"><div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:6px"><i class="fa-solid fa-box-open" style="margin-right:5px"></i>Productos (SKU)</div><div class="inv-ped-skus">'+skusEdit+'</div></div>'+
+    '<div style="margin-bottom:12px"><div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:6px"><i class="fa-solid fa-credit-card" style="margin-right:5px"></i>Pago</div>'+
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:12px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--rs);padding:.6rem .7rem">'+
+        edCampo('Método', esc(metodoEdit))+
+        edCampo('Confirmado', o.pagoConfirmado?'<span style="color:var(--green);font-weight:700">✓ Sí</span>':(o.pendientePago?'<span style="color:#b8860b;font-weight:700">Pendiente</span>':'<span style="color:var(--muted)">–</span>'))+
+        (o.abonoPct||Number(o.saldoPendiente)>0
+          ? edCampo('Abono', (o.abonoMonto?'$'+Number(o.abonoMonto).toFixed(2)+' ('+(o.abonoPct||50)+'%)':'–'))+
+            edCampo('Saldo pendiente', '<span style="color:'+(Number(o.saldoPendiente)>0?'#b8860b':'var(--green)')+';font-weight:700">'+(Number(o.saldoPendiente)>0?'$'+Number(o.saldoPendiente).toFixed(2):'$0.00')+'</span>')
+          : '')+
+      '</div></div>'+
+    '<div style="border-top:1px solid var(--border);margin:12px 0 14px;padding-top:10px;font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)"><i class="fa-solid fa-pen" style="margin-right:5px"></i>Editar datos</div>'+
     '<div class="fg" style="margin-bottom:10px"><label>Nombre</label><input id="ed-nombre" type="text" value="'+esc(o.nombre||'')+'"></div>'+
     '<div class="fg" style="margin-bottom:10px"><label>Contacto</label><input id="ed-contacto" type="text" value="'+esc(o.contacto||'')+'"></div>'+
     '<div class="fg" style="margin-bottom:10px"><label>Dirección</label><input id="ed-direccion" type="text" value="'+esc(o.direccion||'')+'" oninput="onDireccionInputEdit()"></div>'+
     '<div class="fg" style="margin-bottom:10px"><label>Zona</label><input id="ed-zona" type="text" value="'+esc(o.zona||'')+'"></div>'+
-    '<div class="fg" style="margin-bottom:10px"><label>Cantidad</label><input id="ed-cantidad" type="number" min="1" value="'+(o.cantidad||1)+'"></div>'+
+    '<div class="fg" style="margin-bottom:10px"><label>Cantidad</label><input id="ed-cantidad" type="number" min="1" value="'+(o.cantidad||1)+'" oninput="var c=Math.max(1,parseInt(this.value)||1);var t=document.getElementById(\'ed-total-view\');if(t)t.textContent=\'$\'+(('+punitEdit+')*c).toFixed(2)"></div>'+
     '<div class="fg" style="margin-bottom:10px"><label>Notas</label><input id="ed-notas" type="text" value="'+esc(o.notas||'')+'"></div>'+
     '<div class="fg" style="margin-bottom:4px">'+
       '<label style="font-size:11px;font-weight:700;letter-spacing:.5px;color:var(--muted);text-transform:uppercase">O pega coordenadas / enlace del mapa</label>'+
@@ -3936,6 +3996,98 @@ function renderAnalytics(){
 }
 
 // REPORTES
+// ── Base de datos filtrada (Reportes): fila compacta + desplegable ─────────
+// No toca buildTable() — esa sigue intacta y es la deÓrdenes. Aquí cada venta
+// cabe en6 columnas (Nº Orden, Fecha, Cliente, Total, Estado) y el detalle
+// completo se despliega con ▸, mismo patrón que Clientes. Las acciones (cambiar
+// estado, track, abrir la venta completa) viven dentro del desplegado: la lista
+// queda ligera y nada se pierde.
+var _repAbiertos = {};
+function toggleRepDetalle(id){
+  _repAbiertos[id] = !_repAbiertos[id];
+  buildTableReporte(_reporteData || []);
+}
+function toggleRepTodos(){
+  var d = _reporteData || [];
+  var algunoCerrado = d.some(function(o){ return !_repAbiertos[o.id]; });
+  d.forEach(function(o){ _repAbiertos[o.id] = algunoCerrado; });
+  buildTableReporte(d);
+}
+function cambiarEstadoReporte(id, sel){
+  cambiarEstadoTabla(id, sel);      // misma ruta de siempre: historial + cola de sync
+  buildTableReporte(_reporteData || []); // refresca el badge de la fila compacta
+}
+function buildTableReporte(data){
+  var c = document.getElementById('tbl-reporte');
+  if(!c) return;
+  var btn = document.getElementById('rep-expand-btn');
+  if(!data.length){
+    if(btn) btn.style.display='none';
+    c.innerHTML='<div class="empty"><i class="fa-regular fa-folder-open"></i><p>Sin resultados.</p></div>';
+    return;
+  }
+  if(btn){
+    var todosAbiertos = data.every(function(o){ return _repAbiertos[o.id]; });
+    btn.style.display='';
+    btn.innerHTML = '<i class="fa-solid fa-'+(todosAbiertos?'angles-up':'angles-down')+'"></i> '+(todosAbiertos?'Contraer todo':'Expandir todo');
+  }
+  c.innerHTML='<table><thead><tr><th style="width:26px"></th><th>Nº Orden</th><th>Fecha</th><th>Cliente</th><th style="text-align:right">Total</th><th>Estado</th></tr></thead><tbody>'+
+    data.map(function(o){
+      var tot=(o.total!=null?Number(o.total):((o.precio||0)*(o.cantidad||1))).toFixed(2);
+      var abierto=!!_repAbiertos[o.id];
+      var fila='<tr style="cursor:pointer" onclick="if(!event.target.closest(\'button,select,a\'))toggleRepDetalle('+o.id+')">'+
+        '<td style="text-align:center"><button type="button" onclick="event.stopPropagation();toggleRepDetalle('+o.id+')" title="Ver toda la información" style="border:none;background:none;cursor:pointer;color:var(--navy);font-size:14px;padding:2px 6px;transition:transform .15s;transform:rotate('+(abierto?90:0)+'deg)">▸</button></td>'+
+        '<td class="mono">'+esc(o.orden)+'</td>'+
+        '<td style="font-size:12px;color:var(--muted)">'+(o.fecha?o.fecha.slice(0,10):'')+'</td>'+
+        '<td><span style="font-weight:500">'+esc(o.nombre||'')+'</span> '+badgeConsumoInterno(o)+'</td>'+
+        '<td style="text-align:right;font-weight:600;color:var(--navy)">$'+tot+'</td>'+
+        '<td>'+celdaEstado(o,false)+'</td></tr>';
+      if(!abierto) return fila;
+      return fila+'<tr><td colspan="6" style="background:var(--surface2);border-left:3px solid var(--navy);padding:11px 14px">'+filaDetalleRep(o)+'</td></tr>';
+    }).join('')+'</tbody></table>';
+}
+// Contenido del desplegado: toda la información de la venta + acciones.
+function filaDetalleRep(o){
+  var rep=repartirUnidades(o);
+  var skus=Object.keys(rep).map(function(k){
+    if(k==='SIN-SKU') return '<span class="sku-tag" style="background:#fcebeb;color:#a32d2d">Sin SKU registrado · '+rep[k]+' u.</span>';
+    return '<span class="sku-tag">'+esc(k)+' <b style="color:var(--navy)">'+rep[k]+' u.</b></span>';
+  }).join('');
+  var cant=parseInt(o.cantidad)||1;
+  var punit=parseFloat(o.precio)||0;
+  var envio=Number(o.recargoEnvio)||0;
+  var metodo=o.pago==='Efectivo'?'Contra entrega':(o.pago||'Transferencia');
+  var est=parseInt(o.estado)||0;
+  var opts='';
+  for(var i=0;i<ESTADOS.length;i++) opts+='<option value="'+i+'"'+(i===est?' selected':'')+'>'+ESTADOS[i]+'</option>';
+  var abono=(o.abonoPct||Number(o.saldoPendiente)>0)
+    ? '<div><span style="color:var(--muted)">Abono / saldo</span><div style="font-weight:600">'+(o.abonoMonto?'$'+Number(o.abonoMonto).toFixed(2)+' · '+(o.abonoPct||50)+'%':'–')+(Number(o.saldoPendiente)>0?' · saldo $'+Number(o.saldoPendiente).toFixed(2):'')+'</div></div>'
+    : '';
+  function campo(rotulo,valor){ return '<div><span style="color:var(--muted)">'+rotulo+'</span><div style="font-weight:600;color:var(--navy)">'+valor+'</div></div>'; }
+  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:7px 16px;font-size:12px">'+
+      campo('Contacto', esc(o.contacto||'–'))+
+      campo('Zona', '<span class="zona-pill">'+esc(o.zona||'–')+'</span>')+
+      campo('Canal', esc(o.canal||'–'))+
+      campo('Vendedor', esc(o.vendedor||'–'))+
+      campo('Cantidad', cant)+
+      campo('P.Unit', '$'+punit.toFixed(2))+
+      campo('Envío', envio>0?'$'+envio.toFixed(2):'–')+
+      campo('Entrega est.', o.fechaEntrega?formatoFechaCorta(o.fechaEntrega):'–')+
+      abono+
+      campo('Origen', etiquetaOrigen(o))+
+      campo('Pago', '<span style="font-weight:600">'+esc(metodo)+'</span> '+(badgePago(o,true)||''))+
+    '</div>'+
+    '<div style="margin-top:8px"><span style="color:var(--muted);font-size:11px">Dirección</span><div style="font-weight:500">'+esc(o.direccion||'–')+'</div></div>'+
+    '<div style="margin-top:8px"><span style="color:var(--muted);font-size:11px">Productos (reparto real)</span><div class="inv-ped-skus" style="margin-top:4px">'+skus+'</div></div>'+
+    (o.notas?'<div style="margin-top:8px"><span style="color:var(--muted);font-size:11px">Notas</span><div>'+esc(o.notas)+'</div></div>':'')+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:11px;padding-top:9px;border-top:1px dashed var(--border)">'+
+      '<span style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)">Acciones</span>'+
+      '<span class="est-wrap" title="Clic para cambiar el estado"><span class="status '+SCLS[est]+'">'+ESTADOS[est]+'</span><span class="est-caret">▾</span><select class="est-select" aria-label="Cambiar estado" onchange="cambiarEstadoReporte('+o.id+',this)">'+opts+'</select></span>'+
+      '<button class="btn btn-outline btn-xs" onclick="irATracking('+o.id+')"><i class="fa-solid fa-truck-fast" style="color:var(--navy)"></i> Track</button>'+
+      '<button class="btn btn-primary btn-xs" onclick="abrirEditarOrden('+o.id+')"><i class="fa-solid fa-up-right-from-square"></i> Abrir venta completa</button>'+
+    '</div>';
+}
+
 function filtrarReporte(){
   var desde=document.getElementById('r-desde').value, hasta=document.getElementById('r-hasta').value;
   var zona=document.getElementById('r-zona').value, est=document.getElementById('r-estado').value;
@@ -3972,7 +4124,7 @@ function filtrarReporte(){
   var bd={};d.forEach(function(o){var dd=diaISO(o.fecha)||'?';bd[dd]=(bd[dd]||0)+1;});
   var lb=Object.keys(bd).sort();
   CH.chartReporte=new Chart(document.getElementById('chartReporte'),{type:'bar',data:{labels:lb,datasets:[{label:'Órdenes',data:lb.map(function(l){return bd[l];}),backgroundColor:'#2D2460',borderWidth:0,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:1,font:{size:11}},grid:{color:'rgba(0,0,0,0.04)'}},x:{ticks:{autoSkip:false,maxRotation:45,font:{size:10}},grid:{display:false}}}}});
-  buildTable(d,'tbl-reporte',false,true);
+  buildTableReporte(d);
   _reporteData=d;
 }
 function resetReporte(){

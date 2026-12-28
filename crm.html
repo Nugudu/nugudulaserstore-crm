@@ -169,6 +169,16 @@ tbody tr:last-child td{border-bottom:none}
 .itr.grand{font-size:16px;font-weight:700;color:var(--navy);border-top:2px solid var(--navy);padding-top:7px;margin-top:3px}
 .inv-fnote{border-top:1px solid var(--border);margin-top:1.25rem;padding-top:.85rem;font-size:12px;color:var(--muted);text-align:center}
 .inv-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:1.25rem}
+/* Detalle por pedido del Inventario: una sola fila por pedido (nunca una por
+   SKU) con el reparto real de unidades de cada producto. */
+.inv-ped{border:1px solid var(--border);border-radius:var(--rs);padding:.7rem .9rem;margin-bottom:8px;background:var(--surface)}
+.inv-ped-hd{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.inv-ped-n{font-size:12px;font-weight:700;color:var(--muted)}
+.inv-ped-skus{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.inv-ped-skus .sku-tag{display:inline-flex;gap:5px;align-items:center;font-size:11px}
+.origen-tag{font-size:9.5px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;padding:2px 7px;border-radius:10px;white-space:nowrap}
+.origen-tag.tienda{background:#e6f1fb;color:#185FA5}
+.origen-tag.crm{background:#eeedfe;color:#534AB7}
 .empty{text-align:center;padding:2.5rem 1rem;color:var(--muted)}
 .empty i{font-size:32px;display:block;margin-bottom:.75rem;opacity:.3}
 .empty p{font-size:13px}
@@ -583,13 +593,17 @@ tbody tr:last-child td{border-bottom:none}
 
     <div id="panel-inventario" class="panel">
       <div class="ph-row">
-        <div><h2>Inventario</h2><p>Unidades vendidas por SKU · calculado desde las órdenes registradas</p></div>
+        <div><h2>Inventario</h2><p>Detalle por pedido + unidades reales por SKU · calculado desde las órdenes registradas</p></div>
         <div style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" onclick="exportPDF()"><i class="fa-solid fa-file-pdf"></i> PDF</button><button class="btn btn-outline btn-sm" onclick="syncYRender('inventario',this)"><i class="fa-solid fa-rotate"></i> Actualizar</button><button class="btn btn-outline btn-sm" onclick="confirmarLimpiarDatos()" style="color:#a32d2d;border-color:#f7c1c1"><i class="fa-solid fa-trash-can"></i> Limpiar datos del CRM</button><button class="btn btn-primary btn-sm" onclick="irANuevoProducto()"><i class="fa-solid fa-plus"></i> Nuevo producto</button></div>
       </div>
       <div class="g3">
         <div class="mc"><div class="ml">SKUs distintos</div><div class="mv" id="inv-skus" style="color:var(--navy)">0</div></div>
         <div class="mc"><div class="ml">Unidades totales vendidas</div><div class="mv" id="inv-units" style="color:var(--green)">0</div></div>
         <div class="mc"><div class="ml">Ingresos totales</div><div class="mv" id="inv-rev" style="color:var(--amber)">$0.00</div></div>
+      </div>
+      <div class="card" style="margin-bottom:1.4rem">
+        <div class="card-ttl"><i class="fa-solid fa-clipboard-list" style="color:var(--navy)"></i> Detalle por pedido <span style="font-weight:400;font-size:11px;color:var(--muted)">· cada pedido aparece UNA sola vez, con el reparto real de sus unidades</span></div>
+        <div id="tbl-pedidos"><div class="empty"><i class="fa-solid fa-folder-open"></i><p>Registra ventas para ver el detalle por pedido.</p></div></div>
       </div>
       <div class="card chart-full"><div class="card-ttl"><i class="fa-solid fa-chart-bar" style="color:var(--navy)"></i> Unidades vendidas por producto</div><div style="position:relative;height:260px"><canvas id="chartInv"></canvas></div></div>
       <div style="display:flex;gap:10px;align-items:flex-end;margin-bottom:1.1rem;flex-wrap:wrap">
@@ -2624,6 +2638,7 @@ function guardar(){
     abonoMonto: esAbono ? totalOrden/2 : 0,
     saldoPendiente: esAbono ? totalOrden/2 : 0,
     consumoInterno: consumoInterno,
+    origen: 'CRM', // alta hecha desde este CRM (los de la web nacen como 'Tienda')
     historial:[{estado:vf('f-estado'),fecha:new Date().toISOString()}]
   });
   saveLocal();
@@ -3712,45 +3727,153 @@ function exportarClientesPDF(){
   doc.save('nugudú_clientes_'+new Date().toISOString().slice(0,10)+'.pdf');
 }
 
+// ── Inventario · origen del pedido y reparto de unidades ───────────────────
+// Origen: usa la marca explícita si la trae (pedidos nuevos) y para los viejos
+// la infiere (Canal Digital / "Canal Digital Web" / vendedor WEB = sitio web;
+// todo lo demás se dio de alta en el CRM).
+function origenOrden(o){
+  if(o && o.origen) return o.origen;
+  var fuente=(o && o.historial && o.historial[0] && o.historial[0].fuente)||'';
+  if((o && o.canal)==='Canal Digital' || fuente.indexOf('Canal Digital Web')>=0 || (o && o.vendedor)==='WEB') return 'Tienda';
+  return 'CRM';
+}
+function etiquetaOrigen(o){
+  var esT=origenOrden(o)==='Tienda';
+  return '<span class="origen-tag '+(esT?'tienda':'crm')+'">'+(esT?'Tienda':'CRM')+'</span>';
+}
+
+// Unidades que aporta CADA SKU dentro de un mismo pedido. Dos formatos
+// conviven en la hoja y antes se contaban igual, por eso un mismo pedido
+// salía repetido en el inventario:
+//   · TIENDA web: productos trae una entrada por UNIDAD (["A","A","B"]) →
+//     cada entrada ya es una unidad (conteo exacto, sin reglas).
+//   · CRM: productos va sin repetir (["A","B"]) y el total está en o.cantidad
+//     → se reparte: número inicial del SKU ("10GORRA…" → 10) cuando la suma
+//     de todos los números da exactamente la cantidad total del pedido; si
+//     no, en partes iguales (el residuo va de a 1 en los primeros SKUs).
+function repartirUnidades(o){
+  var prods=((o && o.productos)||[]).map(function(s){ return String(s).trim().toUpperCase(); }).filter(Boolean);
+  var cant=parseInt(o && o.cantidad)||1;
+  if(cant<1) cant=1;
+  if(!prods.length){ var s0={}; s0['SIN-SKU']=cant; return s0; }
+  var cuenta={}, i, hayRepetido=false;
+  for(i=0;i<prods.length;i++){ cuenta[prods[i]]=(cuenta[prods[i]]||0)+1; if(cuenta[prods[i]]>1) hayRepetido=true; }
+  var unicos=Object.keys(cuenta);
+  // Formato TIENDA: una entrada por unidad → el conteo de ocurrencias YA es la cantidad.
+  if(hayRepetido){ var t={}; for(i=0;i<prods.length;i++) t[prods[i]]=(t[prods[i]]||0)+1; return t; }
+  if(unicos.length===1){ var s1={}; s1[unicos[0]]=cant; return s1; }
+  // Número inicial de cada SKU, validado contra la cantidad total.
+  var nums=[], suma=0, todos=true;
+  for(i=0;i<unicos.length;i++){
+    var m=unicos[i].match(/^(\d+)/);
+    var n=m?parseInt(m[1],10):0;
+    if(n<1) todos=false;
+    nums.push(n); suma+=n;
+  }
+  if(todos && suma===cant){ var a={}; for(i=0;i<unicos.length;i++) a[unicos[i]]=nums[i]; return a; }
+  // Respaldo: reparto en partes iguales.
+  var b={}, base=Math.floor(cant/unicos.length), resto=cant%unicos.length;
+  for(i=0;i<unicos.length;i++) b[unicos[i]]=base+(i<resto?1:0);
+  return b;
+}
+
 function renderInventario(){
   var ordenes=getOrd();
   var buscar=(document.getElementById('inv-buscar')||{value:''}).value.trim().toLowerCase();
   var orden=((document.getElementById('inv-orden')||{value:'unidades'}).value);
-  var skuMap={};
+
+  // ── 1) Ranking por SKU (corregido) + totales GLOBALES ────────────────────
+  // Cada pedido aporta una sola vez, repartido entre sus SKUs: sin sumar la
+  // cantidad entera en cada producto ni contar el mismo pedido 2 veces.
+  var skuMap={}, sinSku={sku:'SIN-SKU',unidades:0,ordenes:0,ingresos:0};
+  var totalUnidades=0, totalIngresos=0;
   ordenes.forEach(function(o){
-    var prods=o.productos||[];
-    var cant=parseInt(o.cantidad)||1;
-    var precio=parseFloat(o.precio)||0;
-    var esIngreso = !o.consumoInterno; // los patrocinios no cuentan como ingreso aquí
-    if(!prods.length)prods=['SIN-SKU'];
-    prods.forEach(function(sku){
-      if(!skuMap[sku])skuMap[sku]={sku:sku,unidades:0,ordenes:0,ingresos:0};
-      skuMap[sku].unidades+=cant; skuMap[sku].ordenes+=1;
-      if (esIngreso) skuMap[sku].ingresos+=cant*precio;
-    });
+    var rep=repartirUnidades(o);
+    var esIng=!o.consumoInterno; // los patrocinios no cuentan como ingreso
+    var ing=esIng?(parseFloat(o.precio)||0)*(parseInt(o.cantidad)||1):0;
+    var uPed=0, k;
+    for(k in rep) uPed+=rep[k];
+    totalUnidades+=uPed; totalIngresos+=ing;
+    for(k in rep){
+      if(k==='SIN-SKU'){ sinSku.unidades+=rep[k]; sinSku.ordenes+=1; sinSku.ingresos+=ing; continue; }
+      if(!skuMap[k]) skuMap[k]={sku:k,unidades:0,ordenes:0,ingresos:0};
+      skuMap[k].unidades+=rep[k];
+      skuMap[k].ordenes+=1; // un pedido = 1 orden por SKU (sin repetir)
+      if(esIng && uPed>0) skuMap[k].ingresos+=ing*(rep[k]/uPed); // prorrateo
+    }
   });
-  var items=Object.keys(skuMap).map(function(k){return skuMap[k];});
-  if(buscar)items=items.filter(function(i){return i.sku.toLowerCase().indexOf(buscar)>=0;});
-  if(orden==='unidades')items.sort(function(a,b){return b.unidades-a.unidades;});
-  else if(orden==='ingresos')items.sort(function(a,b){return b.ingresos-a.ingresos;});
-  else items.sort(function(a,b){return a.sku.localeCompare(b.sku);});
-  var totalRev=ordenes.filter(function(o){return !o.consumoInterno;}).reduce(function(s,o){return s+(parseFloat(o.precio)||0)*(parseInt(o.cantidad)||1);},0);
-  document.getElementById('inv-skus').textContent=items.length;
-  document.getElementById('inv-units').textContent=items.reduce(function(s,i){return s+i.unidades;},0);
-  document.getElementById('inv-rev').textContent='$'+totalRev.toFixed(2);
+  var items=Object.keys(skuMap).map(function(k){ return skuMap[k]; });
+  if(buscar) items=items.filter(function(i){ return i.sku.toLowerCase().indexOf(buscar)>=0; });
+  if(orden==='unidades') items.sort(function(a,b){ return b.unidades-a.unidades; });
+  else if(orden==='ingresos') items.sort(function(a,b){ return b.ingresos-a.ingresos; });
+  else items.sort(function(a,b){ return a.sku.localeCompare(b.sku); });
+
+  // Tarjetas: totales reales de TODOS los pedidos (la búsqueda solo filtra
+  // las tablas de abajo, no los totales).
+  document.getElementById('inv-skus').textContent=Object.keys(skuMap).length;
+  document.getElementById('inv-units').textContent=totalUnidades;
+  document.getElementById('inv-rev').textContent='$'+totalIngresos.toFixed(2);
+
+  // ── 2) Detalle por pedido: cada pedido UNA sola vez, sin repetir por SKU ──
+  var det=ordenes.slice();
+  if(buscar){
+    det=det.filter(function(o){
+      var rep=repartirUnidades(o);
+      for(var k in rep){ if(k.toLowerCase().indexOf(buscar)>=0) return true; }
+      return false;
+    });
+  }
+  det.sort(function(a,b){ return (b.fecha||'').localeCompare(a.fecha||''); });
+  var detHtml=det.map(function(o,idx){
+    var rep=repartirUnidades(o);
+    var claves=Object.keys(rep), unidades=0;
+    for(var i=0;i<claves.length;i++) unidades+=rep[claves[i]];
+    var esIng=!o.consumoInterno;
+    var ing=esIng?(parseFloat(o.precio)||0)*(parseInt(o.cantidad)||1):0;
+    var tags=claves.map(function(k){
+      if(k==='SIN-SKU') return '<span class="sku-tag" style="background:#fcebeb;color:#a32d2d">Sin SKU registrado · '+rep[k]+' u.</span>';
+      return '<span class="sku-tag">'+esc(k)+' <b style="color:var(--navy)">'+rep[k]+' u.</b></span>';
+    }).join('');
+    return '<div class="inv-ped"><div class="inv-ped-hd">'+
+      '<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">'+
+        '<span class="inv-ped-n">Pedido #'+(idx+1)+'</span>'+
+        '<span style="font-family:\'DM Mono\',monospace;font-size:12px;font-weight:500;color:var(--navy)">'+esc(o.orden||'')+'</span>'+
+        etiquetaOrigen(o)+
+        '<span style="font-size:11px;color:var(--muted)">'+(o.fecha?o.fecha.slice(0,10):'')+' · '+esc(o.nombre||'')+'</span>'+
+      '</div>'+
+      '<div style="font-size:13px;font-weight:700;color:var(--navy)">'+unidades+' u. <span style="color:var(--muted);font-weight:500">· '+(esIng?'$'+ing.toFixed(2):'sin costo')+'</span></div>'+
+      '</div><div class="inv-ped-skus">'+tags+'</div></div>';
+  }).join('');
+  var detEl=document.getElementById('tbl-pedidos');
+  if(detEl){
+    detEl.innerHTML = det.length
+      ? detHtml+'<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;border-top:1px solid var(--border);margin-top:10px;padding-top:9px;font-size:12.5px">'+
+          '<span style="color:var(--muted)">'+det.length+' pedido(s) en pantalla</span>'+
+          '<span style="color:var(--muted)">Total general: <b style="color:var(--green);font-size:14px">'+totalUnidades+'</b> unidades vendidas · <b style="color:var(--green)">$'+totalIngresos.toFixed(2)+'</b> en '+ordenes.length+' pedido(s)</span>'+
+        '</div>'
+      : '<div class="empty"><i class="fa-solid fa-folder-open"></i><p>Sin resultados.</p></div>';
+  }
+
+  // ── 3) Gráfica de los más vendidos ───────────────────────────────────────
   var top=items.slice(0,10);
   dc('chartInv');
   if(top.length){
     var colors=['#2D2460','#534AB7','#2e7d52','#F5A623','#185FA5','#854F0B','#993C1D','#0d7377','#6d28d9','#25D366'];
     CH.chartInv=new Chart(document.getElementById('chartInv'),{type:'bar',data:{labels:top.map(function(i){return i.sku;}),datasets:[{label:'Unidades',data:top.map(function(i){return i.unidades;}),backgroundColor:top.map(function(_,idx){return colors[idx%colors.length];}),borderWidth:0,borderRadius:6}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{stepSize:1,font:{size:11}},grid:{color:'rgba(0,0,0,0.04)'}},x:{ticks:{font:{size:11}},grid:{display:false}}}}});
   }
+
+  // ── 4) Tabla por SKU (corregida) + aviso de pedidos sin SKU ──────────────
+  var notaSin='';
+  if(sinSku.ordenes>0){
+    notaSin='<div style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:.6rem .8rem;background:#fcebeb;border:1px solid #f7c1c1;border-radius:var(--rs);font-size:12px;color:#a32d2d"><i class="fa-solid fa-circle-exclamation" style="margin-top:2px"></i><span><b>Sin SKU registrado:</b> '+sinSku.ordenes+' pedido(s) · '+sinSku.unidades+' u. · $'+sinSku.ingresos.toFixed(2)+'. No entra en el ranking — agrégalos el producto desde <b>Nueva Venta</b> para contarlo.</span></div>';
+  }
   var tbl=document.getElementById('tbl-inventario');
-  if(!items.length){tbl.innerHTML='<div class="empty"><i class="fa-solid fa-boxes-stacked"></i><p>Sin resultados.</p></div>';return;}
+  if(!items.length){ tbl.innerHTML='<div class="empty"><i class="fa-solid fa-boxes-stacked"></i><p>Sin resultados.</p></div>'+notaSin; return; }
   tbl.innerHTML='<table><thead><tr><th>#</th><th>SKU</th><th style="text-align:center">Órdenes</th><th style="text-align:center">Unidades</th><th style="text-align:right">Ingresos</th><th style="min-width:120px">Volumen</th></tr></thead><tbody>'+items.map(function(item,idx){
     var pct=Math.round(item.unidades/(items[0].unidades||1)*100);
     var color=idx===0?'var(--gold)':idx===1?'var(--hint)':idx===2?'var(--amber)':'var(--navy)';
     return '<tr><td style="font-weight:700;color:'+color+'">'+(idx+1)+'</td><td><span style="font-family:\'DM Mono\',monospace;font-weight:500;color:var(--navy)">'+esc(item.sku)+'</span></td><td style="text-align:center">'+item.ordenes+'</td><td style="text-align:center;font-weight:700;font-size:15px">'+item.unidades+'</td><td style="text-align:right;font-weight:600;color:var(--green)">$'+item.ingresos.toFixed(2)+'</td><td><div style="background:var(--border);border-radius:4px;height:8px;overflow:hidden"><div style="width:'+pct+'%;height:100%;background:'+color+';border-radius:4px"></div></div><div style="font-size:10px;color:var(--muted);margin-top:2px">'+pct+'%</div></td></tr>';
-  }).join('')+'</tbody></table>';
+  }).join('')+'</tbody></table>'+notaSin;
 }
 
 // ANALYTICS
@@ -3765,7 +3888,12 @@ function renderAnalytics(){
   dc('chartCanal');
   CH.chartCanal=new Chart(document.getElementById('chartCanal'),{type:'doughnut',data:{labels:CANALES,datasets:[{data:CANALES.map(function(c){return cnts[c];}),backgroundColor:CCOLORS,borderWidth:2,borderColor:'#fff',hoverOffset:6}]},options:{responsive:true,maintainAspectRatio:false,cutout:'60%',plugins:{legend:{position:'bottom',labels:{font:{size:12},boxWidth:12,padding:12}}}}});
   var skuCnt={};
-  o.forEach(function(x){(x.productos||[]).forEach(function(s){skuCnt[s]=(skuCnt[s]||0)+(parseInt(x.cantidad)||1);});});
+  // Mismo criterio que Inventario: cada pedido aporta una sola vez, repartido
+  // entre sus SKUs (sin sumar la cantidad entera en cada producto).
+  o.forEach(function(x){
+    var rep=repartirUnidades(x);
+    for(var sk in rep){ if(sk==='SIN-SKU') continue; skuCnt[sk]=(skuCnt[sk]||0)+rep[sk]; }
+  });
   var sorted=Object.keys(skuCnt).map(function(k){return[k,skuCnt[k]];}).sort(function(a,b){return b[1]-a[1];});
   var top=sorted.slice(0,8); var maxCnt=top.length?top[0][1]:1;
   var half=Math.ceil(top.length/2);
@@ -4069,7 +4197,17 @@ function exportPDFOrdenes(){
   // órdenes que ya pasaron a "En proceso" o más adelante.
   var dNuevas=d.filter(function(o){return parseInt(o.estado)===0;});
   var conteo={};
-  dNuevas.forEach(function(o){ (o.productos||[]).forEach(function(s){ conteo[s]=(conteo[s]||0)+1; }); });
+  // Una orden = un conteo por SKU: si el formato del pedido trae el SKU
+  // repetido (pedido de la web, una entrada por unidad) se cuenta UNA vez.
+  dNuevas.forEach(function(o){
+    var vistos={};
+    (o.productos||[]).forEach(function(s){
+      var k=String(s);
+      if(vistos[k]) return;
+      vistos[k]=true;
+      conteo[k]=(conteo[k]||0)+1;
+    });
+  });
   var skus=Object.keys(conteo).sort();
   window._repOrdenesData=d;
   window._repOrdenesNuevas=dNuevas;

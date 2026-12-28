@@ -325,6 +325,7 @@ function importarVendedores(ordenes) {
         precio: precio, cantidad: cantidad, total: cantidad * precio,
         canal: canal, pago: pago, productos: skus, estado: '0',
         notas: notas, fecha: fecha, _ts: ts,
+        origen: 'CRM', // alta desde Formulario de vendedores (lado CRM)
         historial: [{ estado: '0', fecha: fecha, fuente: 'Google Forms' }]
       };
       ordenes.unshift(nuevaOrdenForm);
@@ -1020,6 +1021,7 @@ function guardarPedidoWeb(payload) {
       pendienteDesde: fecha,
       consumoInterno: false,
       codigo_cliente: _codigoCliente || '',
+      origen:         'Tienda', // pedido caído desde el sitio web (tienda.html)
       historial: [{ estado: '0', fecha: fecha, fuente: 'Canal Digital Web' }]
     };
     // Append directo a la hoja (lee+reescribe). Para pedidos nuevos solo
@@ -1492,6 +1494,7 @@ function confirmarSolicitudWeb(payload) {
     pagoFecha:      esCE ? null : fecha,
     consumoInterno: false,
     codigo_cliente: _codigoCliente || '',
+    origen:         'Tienda', // pago confirmado de un pedido del sitio web
     historial: [{ estado: '0', fecha: fecha, fuente: 'Canal Digital Web · ' + (esCE ? 'pago contra entrega (pendiente)' : 'pago verificado') }]
   };
   ordenes.unshift(nuevaOrden);

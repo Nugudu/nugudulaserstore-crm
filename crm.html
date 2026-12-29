@@ -124,9 +124,10 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);fon
    porque overflow-x:auto recortaría la fila de detalle que se abre hacia
    abajo. Las celdas van en una sola línea y la de detalle vuelve a envolver. */
 .tw-ord{overflow:visible}
-.tw-ord table{border-collapse:separate;border-spacing:0}
-.tw-ord tbody td{white-space:nowrap}
-.tw-ord tbody td[colspan]{white-space:normal}
+.tw-ord table{border-collapse:separate;border-spacing:0;font-size:12px}
+.tw-ord thead th{padding:7px 9px}
+.tw-ord tbody td{white-space:nowrap;padding:8px 9px}
+.tw-ord tbody td[colspan]{white-space:normal;padding:11px 14px}
 table{width:100%;border-collapse:collapse;font-size:13px}
 thead th{text-align:left;padding:7px 11px;font-size:10.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;background:var(--bg);border-bottom:1px solid var(--border)}
 tbody td{padding:9px 11px;border-bottom:1px solid var(--border);vertical-align:middle}
@@ -3019,7 +3020,7 @@ function buildTableOrdenes(data){
       var fila='<tr style="cursor:pointer" onclick="if(!event.target.closest(\'button,select,a\'))toggleOrdDetalle('+o.id+')">'+
         '<td style="text-align:center"><button type="button" onclick="event.stopPropagation();toggleOrdDetalle('+o.id+')" title="Ver toda la información" style="border:none;background:none;cursor:pointer;color:var(--navy);font-size:14px;padding:2px 6px;transition:transform .15s;transform:rotate('+(abierto?90:0)+'deg)">▸</button></td>'+
         '<td class="mono" style="white-space:nowrap">'+esc(o.orden)+'</td>'+
-        '<td style="font-size:12px;color:var(--muted)">'+(o.fecha?o.fecha.slice(0,10):'–')+(o.fecha&&o.fecha.length>10?' <span style="color:var(--hint);font-size:10.5px">'+horaLocal(o.fecha)+'</span>':'')+'</td>'+
+        '<td style="font-size:12px;color:var(--muted)">'+(o.fecha?o.fecha.slice(8,10)+'/'+o.fecha.slice(5,7):'–')+(o.fecha&&o.fecha.length>10?' <span style="color:var(--hint);font-size:10.5px">'+horaLocal(o.fecha)+'</span>':'')+'</td>'+
         '<td style="white-space:normal;max-width:170px"><span style="font-weight:500">'+esc(o.nombre||'')+'</span> '+badgeConsumoInterno(o)+'</td>'+
         '<td style="font-size:12px">'+esc(o.contacto||'–')+'</td>'+
         '<td><span class="zona-pill">'+esc(o.zona||'–')+'</span></td>'+

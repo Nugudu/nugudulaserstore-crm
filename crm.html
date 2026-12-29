@@ -120,6 +120,13 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);fon
 .est-caret{font-size:9px;line-height:1;color:var(--hint)}
 .est-select{position:absolute;left:0;top:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;padding:0;margin:0;font-size:13px}
 .tw{overflow-x:auto}
+/* Órdenes en modo compacto (fila + ▸ desplegable): sin scroll horizontal,
+   porque overflow-x:auto recortaría la fila de detalle que se abre hacia
+   abajo. Las celdas van en una sola línea y la de detalle vuelve a envolver. */
+.tw-ord{overflow:visible}
+.tw-ord table{border-collapse:separate;border-spacing:0}
+.tw-ord tbody td{white-space:nowrap}
+.tw-ord tbody td[colspan]{white-space:normal}
 table{width:100%;border-collapse:collapse;font-size:13px}
 thead th{text-align:left;padding:7px 11px;font-size:10.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.5px;background:var(--bg);border-bottom:1px solid var(--border)}
 tbody td{padding:9px 11px;border-bottom:1px solid var(--border);vertical-align:middle}
@@ -471,7 +478,7 @@ tbody tr:last-child td{border-bottom:none}
     <div id="panel-ordenes" class="panel">
       <div class="ph-row">
         <div><h2>Órdenes</h2><p>Pedidos activos · las entregadas se trasladan a Reportes · <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" style="vertical-align:-2px"><path d="M0 3.5A1.5 1.5 0 0 1 1.5 2h9A1.5 1.5 0 0 1 12 3.5V5h1.02a1.5 1.5 0 0 1 1.17.563l1.75 2a1.5 1.5 0 0 1 .33.937v3.5a1.5 1.5 0 0 1-1.5 1.5h-.17a2.5 2.5 0 0 1-4.66 0H7.17a2.5 2.5 0 0 1-4.66 0H1.5A1.5 1.5 0 0 1 0 13.5V3.5zm2 8a1 1 0 1 0 2 0 1 1 0 0 0-2 0zm8 0a1 1 0 1 0 2 0 1 1 0 0 0-2 0zM1.5 4a.5.5 0 0 0-.5.5v2a.5.5 0 0 0 .5.5H7V4H1.5zm8 0v3h3.5v-.5a.5.5 0 0 0-.5-.5H12V4h1.02a.5.5 0 0 1 .39.188l1.75 2a.5.5 0 0 1 .09.312V7h-1.5a.5.5 0 0 0-.5.5V9h-4V4h1.5z"/></svg> para ir al tracking de esa orden</p></div>
-        <div style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" onclick="exportPDFOrdenes()"><i class="fa-solid fa-file-pdf"></i> PDF</button><button class="btn btn-primary btn-sm" onclick="go('nueva')"><i class="fa-solid fa-plus"></i> Nueva</button></div>
+        <div style="display:flex;gap:8px"><button class="btn btn-outline btn-sm" id="ord-expand-btn" onclick="toggleOrdTodos()"><i class="fa-solid fa-angles-down"></i> Expandir todo</button><button class="btn btn-outline btn-sm" onclick="exportPDFOrdenes()"><i class="fa-solid fa-file-pdf"></i> PDF</button><button class="btn btn-primary btn-sm" onclick="go('nueva')"><i class="fa-solid fa-plus"></i> Nueva</button></div>
       </div>
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-bottom:1.1rem">
         <div class="fg" style="min-width:160px"><label>Buscar</label><input id="o-buscar" type="text" placeholder="Orden, nombre, contacto, SKU…" oninput="renderOrdenes()"></div>
@@ -481,7 +488,7 @@ tbody tr:last-child td{border-bottom:none}
         <span id="cobro-total" style="display:none;align-self:center;font-size:13px;font-weight:600;color:var(--coral);background:#fff5f2;border:1px solid #ffd9cc;border-radius:999px;padding:6px 12px"></span>
         <button class="btn btn-outline btn-sm" onclick="resetOrd()"><i class="fa-solid fa-rotate-left"></i></button>
       </div>
-      <div class="card"><div class="tw" id="tbl-ordenes"><div class="empty"><i class="fa-regular fa-folder-open"></i><p>Sin órdenes aún.</p></div></div></div>
+      <div class="card"><div class="tw tw-ord" id="tbl-ordenes"><div class="empty"><i class="fa-regular fa-folder-open"></i><p>Sin órdenes aún.</p></div></div></div>
     </div>
 
     <!-- PAGOS PENDIENTES (solicitudes de transferencia) -->
@@ -2866,7 +2873,10 @@ function esCEporCobrar(o){
   if(o.abonoPct && Number(o.saldoPendiente)>0) return true;
   return (o.contraEntrega===true||o.pago==='Efectivo'||o.pago==='Contra entrega');
 }
-function renderOrdenes(){
+// Filtros visibles de Órdenes (búsqueda, estado, zona, cobro) separados del
+// render para que los toggles ▸/Expandir todo repinten con EXACTAMENTE la
+// misma lista filtrada que ve el usuario (nunca el crudo getOrd()).
+function ordenesVisibles(){
   var q=(document.getElementById('o-buscar').value||'').toLowerCase();
   var est=document.getElementById('o-estado').value, zona=document.getElementById('o-zona').value;
   var cobro=(document.getElementById('o-cobro')||{}).value||'';
@@ -2896,6 +2906,10 @@ function renderOrdenes(){
     }
   }
   d.sort(function(a,b){ return (b.fecha||'').localeCompare(a.fecha||''); });
+  return d;
+}
+function renderOrdenes(){
+  var d=ordenesVisibles();
   // El auto-sync corre cada 30s y llamaba a renderOrdenes() sin condición,
   // reconstruyendo la tabla completa (y recreando cada miniatura de foto de
   // cero) aunque no hubiera ningún cambio real — eso causaba el parpadeo.
@@ -2903,7 +2917,7 @@ function renderOrdenes(){
   var firma=JSON.stringify(d);
   if(firma===_ultimaFirmaOrdenes) return;
   _ultimaFirmaOrdenes=firma;
-  buildTable(d,'tbl-ordenes',true);
+  buildTableOrdenes(d);
 }
 function resetOrd(){ document.getElementById('o-buscar').value=''; document.getElementById('o-estado').value=''; document.getElementById('o-zona').value=''; var oc=document.getElementById('o-cobro'); if(oc)oc.value=''; var ct=document.getElementById('cobro-total'); if(ct){ct.style.display='none';ct.textContent='';} renderOrdenes(); }
 // Convierte fecha ISO (UTC) a hora de El Salvador (UTC-6) en formato 12h
@@ -2957,6 +2971,108 @@ function buildTable(data,cid,deletable,conEnvio){
     var pagoBadge = o.pagoConfirmado ? '<span class="bdg-pago verde" style="font-size:9px">'+pagoMetodo+'</span>' : '<span style="font-size:11px;font-weight:500">'+pagoMetodo+'</span>';
     return '<tr><td class="mono">'+esc(o.orden)+'</td><td style="font-size:12px;color:var(--muted)">'+(o.fecha?o.fecha.slice(0,10):'')+(o.fecha&&o.fecha.length>10?'<div style="font-size:10px;color:var(--hint)">'+horaLocal(o.fecha)+'</div>':'')+'</td><td style="font-size:12px">'+fe+'</td><td><div style="font-weight:500">'+esc(o.nombre)+'</div><div style="font-size:11px;color:var(--muted)">'+esc(o.direccion||'')+'</div></td><td style="font-size:12px">'+esc(o.contacto)+'</td><td><span class="zona-pill">'+esc(o.zona)+'</span></td><td style="font-size:12px">'+esc(o.canal||'–')+'</td><td style="text-align:center;font-size:11px">'+pagoBadge+'</td><td style="text-align:center;font-weight:600">'+(o.cantidad||1)+'</td><td style="text-align:right">$'+(o.precio||0).toFixed(2)+'</td><td style="text-align:right;font-weight:600;color:var(--navy)">$'+tot+'</td>'+envioTd+'<td style="font-size:11px">'+renderSkuColor(o.productos||[], deletable)+'</td><td>'+celdaEstado(o,deletable)+pendBadge+ciBadge+prodSwitch+'</td>'+(deletable?'<td style="text-align:center"><button class="btn btn-outline btn-xs" onclick="irATracking('+o.id+')" title="Tracking"><i class="fa-solid fa-truck-fast" style="color:var(--navy)"></i></button> <button class="btn btn-outline btn-xs" onclick="abrirEditarOrden('+o.id+')" title="Editar orden"><i class="fa-solid fa-pen" style="color:var(--navy)"></i></button></td><td><button class="del-btn" onclick="eliminar('+o.id+')"><i class="fa-solid fa-trash-can"></i></button></td>':'')+'</tr>';
   }).join('')+'</tbody></table>';
+}
+// ── ÓR DENES: fila compacta + ▸ desplegable (mismo patrón que Reportes) ──
+// La tabla pasó de 15 columnas con scroll horizontal a 12 columnas en una
+// sola línea (Nº Orden · fecha y hora · cliente · contacto · zona · pago ·
+// cant · p.unit · total · estado ▾ · track). Todo lo demás — dirección,
+// canal, entrega estimada, SKU con foto y reparto real, notas, editar,
+// borrar y el switch de producción — vive en el desplegado. buildTable()
+// queda intacta (vista ancha de respaldo).
+var _ordAbiertos = {};
+function toggleOrdDetalle(id){
+  _ordAbiertos[id] = !_ordAbiertos[id];
+  // Repinta directo (sin pasar por la firma de renderOrdenes): abrir/cerrar
+  // no cambia los datos y el auto-sync de 30s no debe tocar la fila abierta.
+  buildTableOrdenes(ordenesVisibles());
+}
+function toggleOrdTodos(){
+  var d = ordenesVisibles();
+  var algunoCerrado = d.some(function(o){ return !_ordAbiertos[o.id]; });
+  d.forEach(function(o){ _ordAbiertos[o.id] = algunoCerrado; });
+  buildTableOrdenes(d);
+}
+function buildTableOrdenes(data){
+  var c=document.getElementById('tbl-ordenes');
+  if(!c) return;
+  var btn=document.getElementById('ord-expand-btn');
+  if(!data.length){
+    if(btn) btn.style.display='none';
+    c.innerHTML='<div class="empty"><i class="fa-regular fa-folder-open"></i><p>Sin resultados.</p></div>';
+    return;
+  }
+  if(btn){
+    var todosAbiertos=data.every(function(o){ return !!_ordAbiertos[o.id]; });
+    btn.style.display='';
+    btn.innerHTML='<i class="fa-solid fa-'+(todosAbiertos?'angles-up':'angles-down')+'"></i> '+(todosAbiertos?'Contraer todo':'Expandir todo');
+  }
+  c.innerHTML='<table><thead><tr>'+
+    '<th style="width:26px"></th>'+
+    '<th>Nº Orden</th><th>Fecha y hora</th><th>Cliente</th><th>Contacto</th><th>Zona</th><th>Pago</th><th>Cant.</th><th>P.Unit</th><th>Total</th><th>Estado</th><th>Track</th>'+
+    '</tr></thead><tbody>'+data.map(function(o){
+      var tot=(o.total!=null?Number(o.total):((o.precio||0)*(o.cantidad||1))).toFixed(2);
+      var abierto=!!_ordAbiertos[o.id];
+      var pagoMetodo=o.pago==='Efectivo'?'Contra entrega':(o.pago||'Transferencia');
+      var pagoCelda=o.pagoConfirmado
+        ? '<span class="bdg-pago verde" style="font-size:9px">'+esc(pagoMetodo)+'</span>'
+        : '<span style="font-size:11px;font-weight:500">'+esc(pagoMetodo)+'</span>';
+      var fila='<tr style="cursor:pointer" onclick="if(!event.target.closest(\'button,select,a\'))toggleOrdDetalle('+o.id+')">'+
+        '<td style="text-align:center"><button type="button" onclick="event.stopPropagation();toggleOrdDetalle('+o.id+')" title="Ver toda la información" style="border:none;background:none;cursor:pointer;color:var(--navy);font-size:14px;padding:2px 6px;transition:transform .15s;transform:rotate('+(abierto?90:0)+'deg)">▸</button></td>'+
+        '<td class="mono" style="white-space:nowrap">'+esc(o.orden)+'</td>'+
+        '<td style="font-size:12px;color:var(--muted)">'+(o.fecha?o.fecha.slice(0,10):'–')+(o.fecha&&o.fecha.length>10?' <span style="color:var(--hint);font-size:10.5px">'+horaLocal(o.fecha)+'</span>':'')+'</td>'+
+        '<td style="white-space:normal;max-width:170px"><span style="font-weight:500">'+esc(o.nombre||'')+'</span> '+badgeConsumoInterno(o)+'</td>'+
+        '<td style="font-size:12px">'+esc(o.contacto||'–')+'</td>'+
+        '<td><span class="zona-pill">'+esc(o.zona||'–')+'</span></td>'+
+        '<td style="text-align:center;font-size:11px">'+pagoCelda+'</td>'+
+        '<td style="text-align:center;font-weight:600">'+(o.cantidad||1)+'</td>'+
+        '<td style="text-align:right">$'+(o.precio||0).toFixed(2)+'</td>'+
+        '<td style="text-align:right;font-weight:600;color:var(--navy)">$'+tot+'</td>'+
+        '<td>'+celdaEstado(o,true)+'</td>'+
+        '<td style="text-align:center"><button class="btn btn-outline btn-xs" onclick="event.stopPropagation();irATracking('+o.id+')" title="Tracking"><i class="fa-solid fa-truck-fast" style="color:var(--navy)"></i></button></td>'+
+        '</tr>';
+      if(!abierto) return fila;
+      return fila+'<tr><td colspan="12" style="background:var(--surface2);border-left:3px solid var(--navy);padding:11px 14px">'+filaDetalleOrd(o)+'</td></tr>';
+    }).join('')+'</tbody></table>';
+}
+// Contenido del desplegado de Órdenes: toda la venta + acciones de gestión
+// (editar, track, switch de producción, borrar con su confirmación).
+function filaDetalleOrd(o){
+  var rep=repartirUnidades(o);
+  var skus=Object.keys(rep).map(function(k){
+    if(k==='SIN-SKU') return '<span class="sku-tag" style="background:#fcebeb;color:#a32d2d">Sin SKU registrado · '+rep[k]+' u.</span>';
+    return '<span class="sku-tag">'+esc(k)+' <b style="color:var(--navy)">'+rep[k]+' u.</b></span>';
+  }).join('');
+  var cant=parseInt(o.cantidad)||1;
+  var punit=parseFloat(o.precio)||0;
+  var envio=Number(o.recargoEnvio)||0;
+  var metodo=o.pago==='Efectivo'?'Contra entrega':(o.pago||'Transferencia');
+  var abono=(o.abonoPct||Number(o.saldoPendiente)>0)
+    ? '<div><span style="color:var(--muted)">Abono / saldo</span><div style="font-weight:600">'+(o.abonoMonto?'$'+Number(o.abonoMonto).toFixed(2)+' · '+(o.abonoPct||50)+'%':'–')+(Number(o.saldoPendiente)>0?' · saldo $'+Number(o.saldoPendiente).toFixed(2):'')+'</div></div>'
+    : '';
+  function campo(rotulo,valor){ return '<div><span style="color:var(--muted)">'+rotulo+'</span><div style="font-weight:600;color:var(--navy)">'+valor+'</div></div>'; }
+  return '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:7px 16px;font-size:12px">'+
+      campo('Contacto', esc(o.contacto||'–'))+
+      campo('Zona', '<span class="zona-pill">'+esc(o.zona||'–')+'</span>')+
+      campo('Canal', esc(o.canal||'–'))+
+      campo('Vendedor', esc(o.vendedor||'–'))+
+      campo('Cantidad', cant)+
+      campo('P.Unit', '$'+punit.toFixed(2))+
+      campo('Envío', envio>0?'$'+envio.toFixed(2):'–')+
+      campo('Entrega est.', o.fechaEntrega?formatoFechaCorta(o.fechaEntrega):'–')+
+      abono+
+      campo('Origen', etiquetaOrigen(o))+
+      campo('Pago', '<span style="font-weight:600">'+esc(metodo)+'</span> '+(badgePago(o,true)||''))+
+    '</div>'+
+    '<div style="margin-top:8px"><span style="color:var(--muted);font-size:11px">Dirección</span><div style="font-weight:500">'+esc(o.direccion||'–')+'</div></div>'+
+    '<div style="margin-top:8px"><span style="color:var(--muted);font-size:11px">Productos (foto + reparto real)</span><div style="margin-top:4px">'+renderSkuColor(o.productos||[], true)+'</div><div class="inv-ped-skus" style="margin-top:4px">'+skus+'</div></div>'+
+    (o.notas?'<div style="margin-top:8px"><span style="color:var(--muted);font-size:11px">Notas</span><div>'+esc(o.notas)+'</div></div>':'')+
+    '<div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:11px;padding-top:9px;border-top:1px dashed var(--border)">'+
+      '<span style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)">Acciones</span>'+
+      '<button class="btn btn-primary btn-xs" onclick="event.stopPropagation();abrirEditarOrden('+o.id+')"><i class="fa-solid fa-pen"></i> Editar</button>'+
+      '<button class="btn btn-outline btn-xs" onclick="event.stopPropagation();irATracking('+o.id+')"><i class="fa-solid fa-truck-fast" style="color:var(--navy)"></i> Track</button>'+
+      renderProdSwitch(o)+
+      '<button class="btn btn-outline btn-xs" style="color:#a32d2d;border-color:#e6c9c9" onclick="event.stopPropagation();eliminar('+o.id+')" title="Eliminar orden"><i class="fa-solid fa-trash-can"></i> Borrar</button>'+
+    '</div>';
 }
 function eliminar(id){
   // Seguridad anti-pérdida: igual que guardar(), con filtro de rango activo

@@ -230,6 +230,10 @@ tbody tr:last-child td{border-bottom:none}
    la tabla ancha — la tabla nueva ya cabe en una sola línea (≈960px). */
 #tbl-ordenes.tw-ord table{min-width:0}
 #tbl-ordenes.tw-ord td[colspan]{white-space:normal;padding:11px 14px}
+/* Píldoras de período del panel Ventas (Todo / Este mes / Últimos 30 días) */
+.inv-pill{border:1.5px solid var(--border);background:var(--surface);color:var(--muted);border-radius:999px;padding:7px 16px;font-size:12.5px;font-weight:600;cursor:pointer;transition:all .15s}
+.inv-pill:hover{border-color:var(--navy);color:var(--navy)}
+.inv-pill.activo{background:var(--navy);border-color:var(--navy);color:#fff}
 .bdg-pago{display:inline-block;font-size:10px;font-weight:600;padding:2px 7px;border-radius:8px;line-height:1.3;white-space:nowrap}
 .bdg-pago.verde{background:#e8f5ee;color:#14532d}.bdg-pago.naranja{background:#fef3c7;color:#92400e}.bdg-pago.ambar{background:#fef6e4;color:var(--amber)}.bdg-pago.rojo{background:#fde2e2;color:#a32d2d}.bdg-pago.azul{background:#eef6ff;color:#1d4f8b}
 .sd{display:inline-block;width:8px;height:8px;border-radius:50%;flex-shrink:0}
@@ -611,6 +615,13 @@ tbody tr:last-child td{border-bottom:none}
         <div class="mc"><div class="ml">SKUs distintos</div><div class="mv" id="inv-skus" style="color:var(--navy)">0</div></div>
         <div class="mc"><div class="ml">Unidades totales vendidas</div><div class="mv" id="inv-units" style="color:var(--green)">0</div></div>
         <div class="mc"><div class="ml">Ingresos totales</div><div class="mv" id="inv-rev" style="color:var(--amber)">$0.00</div></div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-.4rem 0 1.1rem">
+        <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)">Período</span>
+        <button type="button" class="inv-pill activo" id="inv-per-todo" onclick="setInvPeriodo('todo')">Todo</button>
+        <button type="button" class="inv-pill" id="inv-per-mes" onclick="setInvPeriodo('mes')">Este mes</button>
+        <button type="button" class="inv-pill" id="inv-per-30" onclick="setInvPeriodo('30d')">Últimos 30 días</button>
+        <span class="hint" id="inv-per-hint" style="font-size:11.5px"></span>
       </div>
       <div style="display:flex;gap:10px;align-items:flex-end;margin-bottom:1.1rem;flex-wrap:wrap">
         <div class="fg" style="min-width:220px"><label>Buscar pedido o SKU</label><input id="inv-buscar" type="text" placeholder="ORD-261218… o GORRA…" oninput="renderInventario()"></div>
@@ -3130,11 +3141,6 @@ function abrirEditarOrden(id){
   var est=parseInt(o.estado)||0;
   var estOpts='';
   for(var ei=0;ei<ESTADOS.length;ei++) estOpts+='<option value="'+ei+'"'+(ei===est?' selected':'')+'>'+ESTADOS[ei]+'</option>';
-  var repEdit=repartirUnidades(o);
-  var skusEdit=Object.keys(repEdit).map(function(k){
-    if(k==='SIN-SKU') return '<span class="sku-tag" style="background:#fcebeb;color:#a32d2d">Sin SKU registrado · '+repEdit[k]+' u.</span>';
-    return '<span class="sku-tag">'+esc(k)+' <b style="color:var(--navy)">'+repEdit[k]+' u.</b></span>';
-  }).join('');
   var cantEdit=parseInt(o.cantidad)||1;
   var punitEdit=parseFloat(o.precio)||0;
   var envioEdit=Number(o.recargoEnvio)||0;
@@ -3166,7 +3172,10 @@ function abrirEditarOrden(id){
         '<span style="color:var(--muted);font-size:10.5px">· se guarda al instante, también si ya pagó</span>'+
       '</div>'+
     '</div>'+
-    '<div style="margin-bottom:12px"><div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:6px"><i class="fa-solid fa-box-open" style="margin-right:5px"></i>Productos (SKU)</div><div class="inv-ped-skus">'+skusEdit+'</div></div>'+
+    '<div style="margin-bottom:12px"><div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:6px"><i class="fa-solid fa-box-open" style="margin-right:5px"></i>Productos (SKU) <span style="font-weight:400;text-transform:none;letter-spacing:0;color:var(--hint)">· editable</span></div><div class="inv-ped-skus" id="ed-sku-tags" style="margin-bottom:7px"></div>'+
+      '<div style="display:flex;gap:6px"><input id="ed-sku-input" type="text" placeholder="Escribe el SKU y presiona Agregar…" style="flex:1;font-size:13px" onkeydown="if(event.key===\'Enter\'){event.preventDefault();edAddSku();}"><button type="button" class="btn btn-outline btn-sm" onclick="edAddSku()"><i class="fa-solid fa-plus"></i> Agregar</button></div>'+
+      '<div class="hint" style="margin-top:5px">Sin SKU el pedido no cuenta como producto en Ventas. El reparto de unidades se recalcula solo (la cantidad no cambia).</div>'+
+    '</div>'+
     '<div style="margin-bottom:12px"><div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:6px"><i class="fa-solid fa-credit-card" style="margin-right:5px"></i>Pago</div>'+
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;font-size:12px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--rs);padding:.6rem .7rem">'+
         edCampo('Método', esc(metodoEdit))+
@@ -3207,6 +3216,10 @@ function abrirEditarOrden(id){
     '</div></div>';
   overlay.innerHTML=html;
   overlay.style.display='flex';
+  // Chips de SKU editables: copia EXACTA del arreglo original (con sus
+  // repeticiones — en pedidos de Tienda cada repetición es una unidad).
+  window._edSkus=(o.productos||[]).slice();
+  edRenderSkus();
   window._edMapaLink=o.mapaLink||null;
   var coordsPrevias = o.mapaLink ? extraerCoordenadas(o.mapaLink) : null;
   if(coordsPrevias){
@@ -3232,6 +3245,30 @@ function cerrarEditarOrden(){
   var overlay=document.getElementById('modal-editar-overlay');
   if(overlay){overlay.style.display='none';overlay.innerHTML='';}
 }
+// ── Chips de SKU dentro del modal Editar orden ─────────────────────────────
+// Mismo estilo que Nueva Venta pero con arreglo propio (_edSkus) para no tocar
+// el estado del formulario. Cada chip es UNA entrada de o.productos (las
+// repeticiones de los pedidos de Tienda se conservan: allí 1 repetición = 1
+// unidad). El guardado solo envía `productos` si algo CAMBIÓ.
+var _edSkus=[];
+function edRenderSkus(){
+  var el=document.getElementById('ed-sku-tags'); if(!el) return;
+  if(!_edSkus.length){
+    el.innerHTML='<span style="font-size:12px;color:#a32d2d;font-weight:600">Sin SKU — este pedido no cuenta como producto</span>';
+    return;
+  }
+  el.innerHTML=_edSkus.map(function(c,i){
+    return '<span class="sku-tag">'+esc(c)+' <button type="button" title="Quitar SKU" onclick="edRemoveSku('+i+')">×</button></span>';
+  }).join('');
+}
+function edAddSku(){
+  var inp=document.getElementById('ed-sku-input'); if(!inp) return;
+  var code=inp.value.trim().toUpperCase();
+  if(!code){ return; }
+  if(_edSkus.indexOf(code)>=0){ inp.value=''; return; } // sin duplicados exactos al agregar
+  _edSkus.push(code); edRenderSkus(); inp.value=''; inp.focus();
+}
+function edRemoveSku(i){ _edSkus.splice(i,1); edRenderSkus(); }
 function guardarEdicionOrden(id){
   var idx=-1;
   for(var i=0;i<_ordenes.length;i++){ if(_ordenes[i].id===id){idx=i;break;} }
@@ -3245,6 +3282,11 @@ function guardarEdicionOrden(id){
     notas:     (document.getElementById('ed-notas').value||'').trim(),
     mapaLink:  window._edMapaLink || _ordenes[idx].mapaLink || ''
   };
+  // SKU: solo se envía si el usuario lo CAMBIÓ — así un Guardar normal no
+  // reescribe productos (ni siquiera normaliza mayúsculas de paso).
+  var skusOrig=JSON.stringify(_ordenes[idx].productos||[]);
+  var skusNuevos=JSON.stringify(window._edSkus||[]);
+  if(skusNuevos!==skusOrig) fields.productos=(window._edSkus||[]).slice();
   Object.keys(fields).forEach(function(k){ _ordenes[idx][k]=fields[k]; });
   saveLocal();
   cerrarEditarOrden();
@@ -3955,8 +3997,34 @@ function repartirUnidades(o){
   return b;
 }
 
+// ── Período del panel Ventas (píldoras Todo / Este mes / Últimos 30 días) ──
+// Mismo criterio que Reportes (criterio A): la venta cuenta por FECHA DE
+// REGISTRO, no por entrega — así Ventas y Reportes cuadran para un mismo mes.
+// Todo lo que cuelga de `ordenes` (tarjetas, gráfica, detalle, nota sin SKU y
+// total general) sigue el período; la búsqueda sigue filtrando solo la lista.
+var _invPeriodo='todo';
+var _invPeriodoLabels={todo:'histórico completo', mes:'este mes', '30d':'últimos 30 días'};
+function setInvPeriodo(p){
+  _invPeriodo=(p==='mes'||p==='30d')?p:'todo';
+  var ids={todo:'inv-per-todo', mes:'inv-per-mes', '30d':'inv-per-30'};
+  for(var k in ids){ var el=document.getElementById(ids[k]); if(el) el.classList.toggle('activo', k===_invPeriodo); }
+  renderInventario();
+}
+// Aplica el período a la lista cruda de órdenes (devuelve la lista filtrada).
+function aplicarPeriodoInv(ordenes){
+  if(_invPeriodo==='todo') return ordenes;
+  var hoy=new Date();
+  if(_invPeriodo==='mes'){
+    var mesISO=hoy.getFullYear()+'-'+String(hoy.getMonth()+1).padStart(2,'0');
+    return ordenes.filter(function(o){ var d=diaISO(o.fecha); return d && d.slice(0,7)===mesISO; });
+  }
+  // Últimos 30 días: desde (hoy-30) hasta hoy, por fecha de registro.
+  var f30=new Date(hoy.getTime()-30*86400000);
+  var desde=f30.getFullYear()+'-'+String(f30.getMonth()+1).padStart(2,'0')+'-'+String(f30.getDate()).padStart(2,'0');
+  return ordenes.filter(function(o){ var d=diaISO(o.fecha); return d && d>=desde && d<=(diaISO(hoy.toISOString())||''); });
+}
 function renderInventario(){
-  var ordenes=getOrd();
+  var ordenes=aplicarPeriodoInv(getOrd());
   var buscar=(document.getElementById('inv-buscar')||{value:''}).value.trim().toLowerCase();
 
   // ── Totales GLOBALES + unidades por origen (CRM vs Tienda) ───────────────
@@ -3983,11 +4051,20 @@ function renderInventario(){
     }
   });
 
-  // Tarjetas: totales reales de TODOS los pedidos (la búsqueda solo filtra
+  // Tarjetas: totales del PERÍODO elegido (la búsqueda solo filtra
   // el detalle de abajo, no los totales).
   document.getElementById('inv-skus').textContent=Object.keys(skuMap).length;
   document.getElementById('inv-units').textContent=totalUnidades;
   document.getElementById('inv-rev').textContent='$'+totalIngresos.toFixed(2);
+  // Bajo las píldoras: qué está mostrando exactamente (conteo + período).
+  var perHint=document.getElementById('inv-per-hint');
+  if(perHint){
+    var meses=['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre'];
+    var hoyN=new Date();
+    perHint.textContent = _invPeriodo==='mes'
+      ? ordenes.length+' pedido(s) de '+meses[hoyN.getMonth()]+' '+hoyN.getFullYear()
+      : ordenes.length+' pedido(s) · '+_invPeriodoLabels[_invPeriodo];
+  }
 
   // ── Detalle por pedido: cada pedido UNA sola vez, sin repetir por SKU ─────
   var det=ordenes.slice();
@@ -4025,7 +4102,7 @@ function renderInventario(){
   // entra en ningún conteo de unidades por producto).
   var notaSin='';
   if(sinSku.ordenes>0){
-    notaSin='<div style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:.6rem .8rem;background:#fcebeb;border:1px solid #f7c1c1;border-radius:var(--rs);font-size:12px;color:#a32d2d"><i class="fa-solid fa-circle-exclamation" style="margin-top:2px"></i><span><b>Sin SKU registrado:</b> '+sinSku.ordenes+' pedido(s) · '+sinSku.unidades+' u. · $'+sinSku.ingresos.toFixed(2)+'. No cuenta como producto — agrégales el SKU desde <b>Nueva Venta</b> para contarlo.</span></div>';
+    notaSin='<div style="display:flex;gap:8px;align-items:flex-start;margin-top:10px;padding:.6rem .8rem;background:#fcebeb;border:1px solid #f7c1c1;border-radius:var(--rs);font-size:12px;color:#a32d2d"><i class="fa-solid fa-circle-exclamation" style="margin-top:2px"></i><span><b>Sin SKU registrado:</b> '+sinSku.ordenes+' pedido(s) · '+sinSku.unidades+' u. · $'+sinSku.ingresos.toFixed(2)+'. No cuenta como producto — asígnale el SKU desde <b>Órdenes → ✏️ Editar</b> (sección Productos).</span></div>';
   }
   var detEl=document.getElementById('tbl-pedidos');
   if(detEl){
